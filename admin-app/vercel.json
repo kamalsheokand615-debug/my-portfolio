@@ -1,3 +1,6 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/google76daa3dd43d14135.html", "destination": "/google76daa3dd43d14135.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

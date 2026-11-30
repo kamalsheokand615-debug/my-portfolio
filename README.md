@@ -13,6 +13,14 @@ With the HTTP server running on port 8000:
 
 Codespaces public URLs use the same paths with `https://<codespace>-8000.app.github.dev/`.
 
+## Current Vercel deployment
+
+The live Vercel project is deployed from the **repository root** as a static site (no build command): `/` serves the root redirect, `/portfolio/` serves `portfolio/index.html`, and `/admin/` serves the prebuilt `admin/` folder. Because of this:
+
+- The Google Search Console file lives at the repo root (`google76daa3dd43d14135.html`) so it is served at `https://<your-vercel-domain>/google76daa3dd43d14135.html`. `admin-app/public/` keeps a copy for the separate admin-only Vercel setup described below.
+- The GTM snippet is in `portfolio/index.html` (the live portfolio page) and in `admin/index.html` (the prebuilt admin page). After editing the admin source, rebuild with `npm run build:admin` so `admin/index.html` stays in sync.
+- A future Vercel project pointed at `admin-app/` would use `admin-app/index.html`, `admin-app/public/` and `admin-app/vercel.json` instead.
+
 ## Supabase setup (one time)
 
 1. Open Supabase Dashboard → SQL Editor.

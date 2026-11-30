@@ -1,6 +1,6 @@
 # Kamaldeep Portfolio + Admin Panel
 
-Static portfolio (original design/animations unchanged) supported by a Supabase-backed no-code admin panel.
+Animated static portfolio supported by a Supabase-backed no-code admin panel. The live page (`portfolio/index.html`) keeps all section IDs, SEO metadata and the shared Supabase data layer; visual enhancements live in its `#portfolio-enhance` style block and the enhancement script before `admin-data.js`.
 
 ## Local preview
 

@@ -52,7 +52,19 @@ function applySettings(s) {
     const heroName = document.querySelector('.hero h1 .grad')
     if (heroName) heroName.textContent = s.name
     const avatar = document.querySelector('.avatar')
-    if (avatar) avatar.textContent = s.name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase()
+    const label = avatar?.querySelector('.avatar-text') || avatar
+    if (label) label.textContent = s.name.split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase()
+  }
+  const avatar = document.querySelector('.avatar')
+  if (avatar) {
+    const img = avatar.querySelector('.avatar-img')
+    if (s.photo_url && img) {
+      img.src = safeUrl(s.photo_url)
+      img.hidden = false
+      avatar.classList.add('has-photo')
+    } else {
+      avatar.classList.remove('has-photo')
+    }
   }
   if (s.tagline) {
     const words = s.tagline.split(/\s*[|,]\s*/).filter(Boolean)

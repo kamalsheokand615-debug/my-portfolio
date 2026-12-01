@@ -1,6 +1,6 @@
 # Kamaldeep Portfolio + Admin Panel
 
-Animated static portfolio supported by a Supabase-backed no-code admin panel. The live page (`portfolio/index.html`) keeps all section IDs, SEO metadata and the shared Supabase data layer; visual enhancements live in its `#portfolio-enhance` style block and the enhancement script before `admin-data.js`.
+Animated static portfolio supported by a Supabase-backed no-code admin panel. Both portfolio pages (`portfolio/index.html` and `portfolio-zip/index.html`) keep the same section IDs, visual enhancements, `#portfolio-enhance` style block and enhancement script before `admin-data.js`; only their SEO metadata differs per route.
 
 ## Local preview
 
@@ -15,10 +15,16 @@ Codespaces public URLs use the same paths with `https://<codespace>-8000.app.git
 
 ## Current Vercel deployment
 
+Live site: **https://kamal-sheokand-92.vercel.app**
+
+- Portfolio: https://kamal-sheokand-92.vercel.app/portfolio/
+- **Admin panel: https://kamal-sheokand-92.vercel.app/admin/**
+- Zip version: https://kamal-sheokand-92.vercel.app/portfolio-zip/
+
 The live Vercel project is deployed from the **repository root** as a static site (no build command): `/` serves the root redirect, `/portfolio/` serves `portfolio/index.html`, and `/admin/` serves the prebuilt `admin/` folder. Because of this:
 
-- The Google Search Console file lives at the repo root (`google76daa3dd43d14135.html`) so it is served at `https://<your-vercel-domain>/google76daa3dd43d14135.html`. `admin-app/public/` keeps a copy for the separate admin-only Vercel setup described below.
-- The GTM snippet is in `portfolio/index.html` (the live portfolio page) and in `admin/index.html` (the prebuilt admin page). After editing the admin source, rebuild with `npm run build:admin` so `admin/index.html` stays in sync.
+- The Google Search Console file lives at the repo root (`google76daa3dd43d14135.html`) so it is served at `https://kamal-sheokand-92.vercel.app/google76daa3dd43d14135.html`. `admin-app/public/` keeps a copy for the separate admin-only Vercel setup described below.
+- The GTM snippet is in `portfolio/index.html`, `portfolio-zip/index.html` and `admin/index.html` (the prebuilt admin page). After editing the admin source, rebuild with `npm run build:admin` so `admin/index.html` stays in sync.
 - A future Vercel project pointed at `admin-app/` would use `admin-app/index.html`, `admin-app/public/` and `admin-app/vercel.json` instead.
 
 ## Supabase setup (one time)

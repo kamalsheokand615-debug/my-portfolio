@@ -172,6 +172,8 @@ section:not(.hero) > h2::before{content:counter(s,decimal-leading-zero);display:
 .chip-a{top:6%;left:-4%}
 .chip-b{bottom:10%;right:-6%;animation-delay:-2.7s}
 @keyframes floatChip{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+@keyframes fl{50%{transform:translateY(-14px)}}
+@keyframes pu{50%{box-shadow:0 0 18px rgba(56,189,248,.5)}}
 .scroll-hint{display:inline-flex;align-items:center;gap:8px;margin-top:26px;color:var(--mu);font-size:.78rem;text-decoration:none;letter-spacing:.06em;text-transform:uppercase}
 .scroll-hint span{display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--bd);border-radius:50%;color:var(--b);animation:nudge 1.8s ease-in-out infinite}
 @keyframes nudge{0%,100%{transform:translateY(-2px)}50%{transform:translateY(3px)}}
@@ -400,21 +402,7 @@ addEventListener("mousemove",e=>{
 particlesArray.forEach(p=>{
 const dx=e.clientX-p.x,dy=e.clientY-p.y;
 const dist=Math.sqrt(dx*dx+dy*dy);
-if(dist<150){const force=(150-dist)/150*0.5;p.x-=dx/dist*force;p.y-=dy/dist*force}})
-});
-
-document.querySelectorAll("h2").forEach(h=>{
-const text=h.textContent.trim();
-if(text){h.innerHTML=text.split(" ").map((w,i)=>`<span style="animation-delay:${i*0.08}s">${w}</span>`).join(" ");
-h.classList.add("reveal-text")}
-});
-
-document.querySelectorAll(".stat b[data-n]").forEach(b=>{
-const target=+b.dataset.n;const suffix=b.dataset.s||"";
-b.textContent="0"+suffix;
-const observer=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){let current=0;const duration=1500;const start=performance.now();
-function animate(now){const progress=Math.min((now-start)/duration,1);const eased=1-Math.pow(1-progress,3);current=Math.round(target*eased);b.textContent=current+suffix;if(progress<1)requestAnimationFrame(animate)}requestAnimationFrame(animate);observer.unobserve(b)}})},{threshold:.5});
-observer.observe(b)
+if(dist<150&&dist>0){const force=(150-dist)/150*0.5;p.x-=dx/dist*force;p.y-=dy/dist*force}})
 });
 
 let lastScroll=0;
@@ -466,11 +454,13 @@ addEventListener("load",()=>{setTimeout(()=>{pageLoad.classList.add("hidden")},8
     b.appendChild(s);
     setTimeout(() => s.remove(), 650);
   }));
-  document.querySelectorAll('.card').forEach((c) => c.addEventListener('pointermove', (e) => {
+  document.addEventListener('pointermove', (e) => {
+    const c = e.target.closest?.('.card');
+    if (!c) return;
     const r = c.getBoundingClientRect();
     c.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
     c.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
-  }));
+  });
 })();
 </script>
 <script src="./admin-data.js"></script>

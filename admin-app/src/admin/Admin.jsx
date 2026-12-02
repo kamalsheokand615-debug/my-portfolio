@@ -19,7 +19,9 @@ const SECTIONS = {
     label: 'Projects', table: 'projects', title: 'title', sub: 'live_url', flag: 'visible', img: 'image_url',
     fields: [
       ['title', 'Project title', 'text'], ['description', 'Description', 'textarea'],
+      ['problem', 'Problem', 'textarea'], ['outcome', 'Outcome', 'textarea'],
       ['image_url', 'Cover image', 'image'], ['live_url', 'Live link', 'text'],
+      ['github_url', 'GitHub link', 'text'],
       ['tags', 'Tags (comma separated)', 'tags'], ['sort_order', 'Order', 'number'],
       ['visible', 'Show on portfolio', 'toggle'],
     ],

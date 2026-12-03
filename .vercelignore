@@ -3,6 +3,7 @@ admin-app/node_modules/
 admin-app/dist/
 **/*.zip
 admin-legacy/
+supabase/
 supabase-setup.sql
 portfolio/README.txt
 portfolio-zip/README.txt

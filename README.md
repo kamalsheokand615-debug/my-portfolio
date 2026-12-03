@@ -32,34 +32,83 @@ The live Vercel project is deployed from the **repository root** as a static sit
 
 1. Open Supabase Dashboard → SQL Editor.
 2. Run `supabase-setup.sql` from this folder. It grants read access, fixes RLS policies, creates the `media` bucket and seeds the site settings row.
-3. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
-4. Sign in at `/admin/`.
+3. Run `supabase/blog-schema.sql` next. It adds the blog agent columns, the `categories` table, unique slug/keyword indexes, the publish/slug-lock/reading-time triggers, RLS and `publish_scheduled_blogs()`.
+4. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
+5. Sign in at `/admin/` and open **Blog Agent**.
 
 Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.
 
+Scheduled publishing uses `pg_cron`. Enable it in Supabase → Database → Extensions, then re-run the cron block at the bottom of `supabase/blog-schema.sql` (or run `select public.publish_scheduled_blogs();` manually). The cron job runs every 5 minutes.
+
+## AI Blog Agent
+
+The admin **Blog Agent** page is a full editor, not a bulk generator. It is designed for 2–4 careful posts per month.
+
+- **Setup inputs:** focus keyword, 3–5 true experience notes, target reader, language (English/Hindi/Hinglish), one category, cover image, status, `facts_checked`, and a noindex toggle.
+- **AI buttons:** Generate Outline → approve the outline → Write Full Blog; Fill SEO Fields; per-field Regenerate; Check My Blog.
+- **AI fields:** 3 title options, slug, meta title, meta description, excerpt, tags, cover alt text, Markdown content, FAQs, internal links and Facts to Check.
+- **Publish lock:** every live SEO checklist item must pass and `facts_checked` must be ticked. The Publish and Schedule buttons stay disabled until then.
+- **Slug lock:** the database rejects slug changes after a post is published.
+- **Images:** uploads are centre-cropped to 1200×630 and compressed under 300 KB; linked images are checked for dimensions and size. The public renderer falls back to `/blog-placeholder.svg` if a linked image breaks.
+- **Internal links:** only existing published posts are allowed. For the very first post there are no other published posts, so the checklist allows zero links; later posts need 2–3.
+- **No auto-publish:** the AI only fills the editor. It never publishes or schedules a post. Scheduled posts publish from the database cron job at the chosen time.
+
+The AI runs in the Supabase Edge Function `supabase/functions/generate-blog/index.ts`. The API key stays in Edge Function secrets and never reaches the browser.
+
+### Deploy the Edge Function
+
+```bash
+supabase login
+supabase link --project-ref zmzaagojbcdzrpmakddf
+supabase functions deploy generate-blog
+supabase secrets set AI_API_KEY=your-provider-key
+# Optional, defaults shown:
+supabase secrets set AI_MODEL=gpt-4o-mini AI_BASE_URL=https://api.openai.com/v1
+# Optional: lock CORS to the admin origin
+supabase secrets set ALLOWED_ORIGIN=https://kamal-sheokand-92.vercel.app
+```
+
+`AI_BASE_URL` + `AI_MODEL` accept any OpenAI-compatible `/chat/completions` provider (OpenAI, OpenRouter, Groq, Together, etc.). The function asks for JSON mode and retries without it if the provider does not support it.
+
+Set `SITE_URL` as a function secret if the public domain changes. The default is `https://kamal-sheokand-92.vercel.app`.
+
+## Public blog routes
+
+The Vercel root project serves real server-rendered HTML, so blog text, titles, canonical tags and JSON-LD are in **View Page Source** (not injected by client-side JavaScript).
+
+- `/blog` — list with category and tag filters.
+- `/blog/<slug>` — full post, author box, FAQs, internal/related links and updated date.
+- `/sitemap.xml` — generated from the database; published posts are added automatically, noindex posts are excluded.
+
+Files: `api/blog.js`, `api/post.js`, `api/sitemap.js` and the shared renderer `lib/blog.js`. The portfolio `#blog` section also reads published posts and links to the matching `/blog/<slug>` route.
+
 ## What the admin can edit
 
-Hero/about, skills, projects, certifications, coding profiles, blog posts, media library and contact messages. Portfolio sections hide automatically when they have no published data; if Supabase is unreachable, the original hardcoded content stays visible.
+Hero/about, skills, projects, certifications, coding profiles, blog posts with the AI agent, media library and contact messages. Portfolio sections hide automatically when they have no published data; if Supabase is unreachable, the original hardcoded content stays visible.
 
 The admin also includes search, ordered up/down reordering for sortable sections, read/unread message filters, image upload validation and keyboard-friendly labels.
 
 ## SEO metadata
 
-Each portfolio route keeps its own title, description, Open Graph and Twitter tags in its HTML `<head>` (`portfolio/index.html` and `portfolio-zip/index.html`). Both use a self-referencing canonical URL, `og:image`/`twitter:image` (`og-image.png`), a schema.org `ProfilePage`/`Person` JSON-LD block and an inline SVG favicon. These are static and unique per route, so the admin panel no longer overrides them. Sections stay in the same single page with their existing `id` and `h2`/`h3` headings.
+Each portfolio route keeps its own title, description, Open Graph and Twitter tags in its HTML `<head>` (`portfolio/index.html` and `portfolio-zip/index.html`). Both use a self-referencing canonical URL, `og:image`/`twitter:image` (`og-image.png`), a schema.org `ProfilePage`/`Person` JSON-LD block and an inline SVG favicon. Public blog routes create their own metadata from the database fields.
 
-`robots.txt` allows the public pages and blocks the admin, legacy admin and ZIP files. `sitemap.xml` lists both portfolio routes and the social share image.
+`robots.txt` allows the public pages and blocks the admin, legacy admin, API and ZIP files. `sitemap.xml` is generated at `/sitemap.xml` and lists both portfolio routes plus every published, indexable blog post.
 
 ## Files
 
 - `index.html` — root page that redirects visitors to `/portfolio/`
 - `portfolio/index.html`, `portfolio-zip/index.html` — portfolio pages
 - `portfolio/admin-data.js` — shared Supabase data layer for both pages
-- `admin-app/` — React admin source built from `portfolio-admin-kit.zip` (`Admin.jsx`, `admin.css`, `lib/supabase.js`)
+- `admin-app/` — React admin source (`Admin.jsx`, `admin/blog/*`, `admin.css`, `lib/supabase.js`)
 - `admin/` — built admin output; served at `/admin/`
+- `api/`, `lib/blog.js` — Vercel Functions and server-side blog renderer
+- `supabase/blog-schema.sql` — blog tables, categories, RLS, triggers and scheduled publishing
+- `supabase/functions/generate-blog/` — AI Edge Function
+- `blog-placeholder.svg` — fallback cover image for broken links
 - `og-image.png`, `favicon.svg` — social share image and site icon (copied into both portfolio folders for standalone use)
-- `sitemap.xml`, `robots.txt` — crawl metadata
-- `vercel.json`, `.vercelignore` — root deployment redirect, headers and ignored files
-- `supabase-setup.sql` — permissions/policies fix
+- `robots.txt` — crawl rules; the sitemap is generated at `/sitemap.xml`
+- `vercel.json`, `.vercelignore` — root rewrites, headers and ignored files
+- `supabase-setup.sql` — base permissions/policies fix
 - `admin-legacy/` — older static admin (kept for reference, not used by the current setup)
 
 ## Rebuild admin after edits
@@ -71,6 +120,8 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key
 # Optional: full URL of the deployed portfolio for the "View portfolio" link
 VITE_PORTFOLIO_URL=https://your-portfolio-domain/
+# Optional: public site URL used for canonical links and "View post" links
+VITE_SITE_URL=https://kamal-sheokand-92.vercel.app
 ```
 
 Then build:
@@ -106,8 +157,37 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 # Optional but recommended: portfolio site URL for the "View portfolio" link.
 # Without it the link resolves to /portfolio/ on the admin domain and will 404.
 VITE_PORTFOLIO_URL=https://your-portfolio-domain/
+# Optional: public site URL used for canonical links and "View post" links.
+VITE_SITE_URL=https://kamal-sheokand-92.vercel.app
+```
+
+For the **root** Vercel project (the one serving `/blog` and `/sitemap.xml`), the server renderer has safe defaults for `https://zmzaagojbcdzrpmakddf.supabase.co` and the live site. Add these as runtime Environment Variables only if you move to another Supabase project or domain:
+
+```
+SITE_URL=https://kamal-sheokand-92.vercel.app
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your-anon-key
 ```
 
 This deploys the admin panel at the domain root. The public portfolio is a separate static site: deploy it with Root Directory `portfolio` (or `portfolio-zip`), Framework Preset "Other"/static, no build command and no output directory override.
 
 Also set Supabase → Authentication → URL Configuration → **Site URL** to the deployed admin URL (e.g. `https://your-admin.vercel.app/`) and add that URL to **Redirect URLs**, so email confirmation and sign-in links return to the admin panel.
+
+## Verify a published blog (6 checks)
+
+1. **Content is in the source:** open `https://kamal-sheokand-92.vercel.app/blog/<slug>`, press `Ctrl+U` and search for a sentence from the post. It must appear in the raw HTML, not only after JavaScript runs.
+2. **Title is the meta title:** in View Page Source, `<title>` must equal the post's Meta title; the `<h1>` can be the blog title.
+3. **Canonical is the post itself:** `<link rel="canonical" href="https://kamal-sheokand-92.vercel.app/blog/<slug>">`.
+4. **Sitemap lists it:** open `https://kamal-sheokand-92.vercel.app/sitemap.xml` and find `/blog/<slug>`. A noindex post must be absent.
+5. **WhatsApp preview:** paste the post URL into WhatsApp (or use a preview debugger). The title should match the meta title, the description should match the meta description, and the cover should be the 1200×630 image. To force a refresh, append `?v=2` while testing, then use the clean URL.
+6. **Request indexing:** in Google Search Console → URL Inspection, paste the clean post URL → **Request Indexing**. Do this once the post is live.
+
+Quick local checks:
+
+```bash
+node --check api/blog.js
+node --check api/post.js
+node --check api/sitemap.js
+node --check lib/blog.js
+cd admin-app && npm run build:admin
+```

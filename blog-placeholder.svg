@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Kamaldeep Sheokand blog">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#01030a"/>
+      <stop offset=".6" stop-color="#081426"/>
+      <stop offset="1" stop-color="#0b1d36"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset=".5" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".22" cy=".18" r=".8">
+      <stop offset="0" stop-color="#2563eb" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#2563eb" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <circle cx="1040" cy="120" r="190" fill="#38bdf8" opacity=".08"/>
+  <circle cx="980" cy="520" r="240" fill="#2563eb" opacity=".12"/>
+  <g opacity=".35" stroke="#7dd3fc" stroke-width="1">
+    <path d="M80 510h250M80 540h380M80 570h180"/>
+  </g>
+  <text x="80" y="250" fill="#9db6d4" font-family="Inter, Arial, sans-serif" font-size="24" letter-spacing="4">KAMALDEEP SHEOKAND</text>
+  <text x="80" y="340" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="700">Blog &amp; Writing</text>
+  <rect x="80" y="380" width="230" height="6" rx="3" fill="url(#line)"/>
+  <text x="80" y="450" fill="#9db6d4" font-family="Inter, Arial, sans-serif" font-size="26">Digital Marketing with AI · SEO · Video Editing</text>
+</svg>

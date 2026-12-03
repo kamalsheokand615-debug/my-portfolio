@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback, useId } from 'react'
 import { supabase } from '../lib/supabase'
+import Blogs from './blog/Blogs'
 import './admin.css'
+import './blog/blog.css'
 
 // Local static server: ../portfolio/. On Vercel set VITE_PORTFOLIO_URL to the portfolio site URL.
 const PORTFOLIO_URL = import.meta.env.VITE_PORTFOLIO_URL || '../portfolio/'
@@ -43,14 +45,6 @@ const SECTIONS = {
       ['visible', 'Show on portfolio', 'toggle'],
     ],
   },
-  blogs: {
-    label: 'Blogs', table: 'blogs', title: 'title', sub: 'excerpt', flag: 'published', img: 'cover_url', order: 'created_at',
-    fields: [
-      ['title', 'Title', 'text'], ['slug', 'URL slug', 'text'], ['excerpt', 'Short summary', 'textarea'],
-      ['content', 'Content', 'textarea-lg'], ['cover_url', 'Cover image', 'image'],
-      ['published', 'Published', 'toggle'],
-    ],
-  },
 }
 
 const SETTINGS_FIELDS = [
@@ -63,7 +57,7 @@ const SETTINGS_FIELDS = [
 const NAV = [
   ['dashboard', 'Dashboard'], ['settings', 'Hero & About'],
   ...Object.entries(SECTIONS).map(([k, v]) => [k, v.label]),
-  ['messages', 'Messages'], ['media', 'Media Library'],
+  ['blogs', 'Blog Agent'], ['messages', 'Messages'], ['media', 'Media Library'],
 ]
 
 // ---- Chhote helpers ----
@@ -403,6 +397,7 @@ export default function Admin() {
   let body
   if (page === 'dashboard') body = <Dashboard go={go} />
   else if (page === 'settings') body = <Settings toast={toast} />
+  else if (page === 'blogs') body = <Blogs toast={toast} />
   else if (page === 'messages') body = <Messages toast={toast} />
   else if (page === 'media') body = <Media toast={toast} />
   else body = <Crud key={page} cfg={SECTIONS[page]} toast={toast} />
@@ -421,7 +416,7 @@ export default function Admin() {
           <button className="burger" onClick={() => setOpen(true)} aria-label="Menu" aria-controls="admin-nav" aria-expanded={open}>☰</button>
           <h2>{label}</h2>
         </header>
-        <section>{body}</section>
+        <section className={page === 'blogs' ? 'wide' : ''}>{body}</section>
       </main>
       {toastObj && <div className={'toast' + (toastObj.bad ? ' bad' : '')} role="status" aria-live="polite">{toastObj.msg}</div>}
     </div>

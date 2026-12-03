@@ -1,8 +1,11 @@
 User-agent: *
 Allow: /
+Allow: /blog
 Disallow: /admin/
 Disallow: /admin-app/
 Disallow: /admin-legacy/
+Disallow: /api/
+Disallow: /supabase/
 Disallow: /*.zip$
 Disallow: /supabase-setup.sql
 

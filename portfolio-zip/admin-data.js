@@ -163,11 +163,27 @@ function renderProfiles(rows) {
 function renderBlogs(rows) {
   if (rows === null) return
   if (!rows.length) return hide('#blog', true)
-  replace('#blog .grid', rows.map((b) => `<div class="card rv"><h3>${esc(b.title)}</h3>
-    <p>${esc(b.excerpt || '')}</p>
-    ${b.content ? `<details style="margin-top:10px;color:var(--mu);font-size:.9rem"><summary style="cursor:pointer;color:var(--b)">Read more</summary><div style="white-space:pre-wrap;margin-top:10px">${esc(b.content)}</div></details>` : ''}
-    ${b.cover_url ? `<img src="${esc(safeUrl(b.cover_url))}" alt="" loading="lazy" decoding="async" style="width:100%;height:140px;object-fit:cover;border-radius:12px;margin-top:14px">` : ''}
-  </div>`).join(''))
+  replace('#blog .grid', rows.map((b) => {
+    const rawCover = b.cover_image_url || b.cover_url
+    const safeCover = rawCover ? safeUrl(rawCover) : ''
+    const cover = safeCover && safeCover !== '#' ? safeCover : ''
+    const slug = String(b.slug || '').trim()
+    const href = slug ? `/blog/${encodeURIComponent(slug)}` : '/blog'
+    const words = String(b.content || '').trim().split(/\s+/).filter(Boolean).length
+    const minutes = Number(b.reading_time) > 0 ? Number(b.reading_time) : Math.max(1, Math.ceil(words / 200))
+    const tags = Array.isArray(b.tags) ? b.tags.slice(0, 3) : []
+    return `<a class="card rv" href="${esc(href)}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column">
+      ${cover ? `<img src="${esc(cover)}" alt="${esc(b.cover_image_alt || b.title)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/blog-placeholder.svg'" style="width:100%;height:170px;object-fit:cover;border-radius:12px;margin:-24px -24px 18px">` : ''}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--mu);font-size:.8rem;margin-bottom:10px">
+        ${b.category ? `<span style="padding:4px 10px;border-radius:99px;background:color-mix(in srgb,var(--a) 18%,transparent);border:1px solid var(--bd);color:var(--c)">${esc(b.category)}</span>` : ''}
+        <span>${minutes} min read</span>
+      </div>
+      <h3>${esc(b.title || 'Untitled post')}</h3>
+      <p>${esc(b.excerpt || b.meta_description || '')}</p>
+      ${tags.length ? `<div class="chips">${tags.map((tag) => `<i>${esc(tag)}</i>`).join('')}</div>` : ''}
+      <span style="margin-top:auto;padding-top:14px;color:var(--b);font-size:.9rem;font-weight:600">Read article →</span>
+    </a>`
+  }).join(''))
   hide('#blog', false)
 }
 
@@ -214,14 +230,17 @@ async function init() {
     get('projects', 'select=*&visible=eq.true&order=sort_order.asc'),
     get('certifications', 'select=*&visible=eq.true&order=sort_order.asc'),
     get('coding_profiles', 'select=*&visible=eq.true&order=sort_order.asc'),
-    get('blogs', 'select=*&published=eq.true&order=created_at.desc'),
+    get('blogs', 'select=*&status=eq.published&order=published_at.desc'),
   ])
   applySettings(Array.isArray(settings) ? settings[0] : settings)
   renderSkills(skills)
   renderProjects(projects)
   renderCerts(certs)
   renderProfiles(profiles)
-  renderBlogs(blogs)
+  const liveBlogs = blogs === null
+    ? await get('blogs', 'select=*&published=eq.true&order=created_at.desc')
+    : blogs
+  renderBlogs(liveBlogs)
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init)

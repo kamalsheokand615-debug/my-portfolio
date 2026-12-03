@@ -40,6 +40,8 @@ input[type=color]{width:56px;height:38px;border:1px solid var(--line);border-rad
 .btn.ghost:hover{background:var(--canvas)}
 .btn.danger{background:transparent;color:var(--danger);border:1px solid var(--line)}
 .btn.sm{padding:6px 12px;font-size:13px}
+.btn:disabled,.btn.disabled{opacity:.55;cursor:not-allowed}
+.muted{color:var(--mute);font-size:14px;align-self:center}
 
 .form{display:flex;flex-direction:column;gap:16px}
 .field label{display:block;font-size:13px;font-weight:700;margin-bottom:6px}
@@ -56,6 +58,8 @@ input[type=color]{width:56px;height:38px;border:1px solid var(--line);border-rad
 .txt{flex:1;min-width:0;display:flex;flex-direction:column}
 .txt b,.txt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .txt span{color:var(--mute);font-size:13px}
+.reorder{display:flex;gap:4px;flex:none}
+.reorder .btn.sm{padding:4px 8px;line-height:1}
 .switch{width:42px;height:24px;border-radius:99px;border:0;background:#c5cfd3;position:relative;flex:none;transition:background .15s}
 .switch span{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
 .switch.on{background:var(--accent)}

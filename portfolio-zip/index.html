@@ -9,14 +9,57 @@
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0d">
+<meta name="author" content="Kamaldeep Sheokand">
+<meta name="robots" content="index, follow, max-image-preview:large">
 <title>Digital Portfolio | Kamaldeep Sheokand</title>
 <meta name="description" content="Kamaldeep Sheokand's digital portfolio showcases AI-powered SEO content, marketing campaigns and video editing work. Explore his skills and projects online.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Kamaldeep Sheokand">
+<meta property="og:locale" content="en_IN">
+<meta property="og:url" content="https://kamal-sheokand-92.vercel.app/portfolio-zip/">
 <meta property="og:title" content="Digital Portfolio | Kamaldeep Sheokand">
 <meta property="og:description" content="Kamaldeep Sheokand's digital portfolio showcases AI-powered SEO content, marketing campaigns and video editing work. Explore his skills and projects online.">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://kamal-sheokand-92.vercel.app/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Kamaldeep Sheokand — Digital Marketer, SEO Specialist and Video Editor">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Digital Portfolio | Kamaldeep Sheokand">
 <meta name="twitter:description" content="Kamaldeep Sheokand's digital portfolio showcases AI-powered SEO content, marketing campaigns and video editing work. Explore his skills and projects online.">
+<meta name="twitter:image" content="https://kamal-sheokand-92.vercel.app/og-image.png">
+<meta name="twitter:image:alt" content="Kamaldeep Sheokand — Digital Marketer, SEO Specialist and Video Editor">
+<link rel="canonical" href="https://kamal-sheokand-92.vercel.app/portfolio-zip/" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ProfilePage",
+  "url": "https://kamal-sheokand-92.vercel.app/portfolio-zip/",
+  "name": "Digital Portfolio — Kamaldeep Sheokand",
+  "mainEntity": {
+    "@type": "Person",
+    "name": "Kamaldeep Sheokand",
+    "url": "https://kamal-sheokand-92.vercel.app/portfolio-zip/",
+    "image": "https://kamal-sheokand-92.vercel.app/og-image.png",
+    "jobTitle": "Digital Marketer & SEO Content Creator",
+    "email": "mailto:kamalsheokand615@gmail.com",
+    "sameAs": [
+      "https://www.linkedin.com/in/kamal-sheokand-615-",
+      "https://github.com/kamalsheokand615-debug"
+    ],
+    "knowsAbout": [
+      "Digital Marketing",
+      "Search Engine Optimization",
+      "Video Editing",
+      "Generative AI",
+      "Content Strategy",
+      "Social Media Marketing"
+    ]
+  }
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -146,6 +189,11 @@ nav div{gap:24px}
 nav a{font-weight:500;transition:color .25s}
 nav a.active{color:var(--b)}
 nav a.active::after{width:100%}
+nav div{scrollbar-width:none}
+nav div::-webkit-scrollbar{display:none}
+.skip{position:absolute;left:-999px;top:8px;z-index:100001;padding:11px 18px;border-radius:10px;background:var(--a);color:#fff;text-decoration:none;font-weight:600}
+.skip:focus{left:16px;top:calc(env(safe-area-inset-top,0px) + 12px)}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--b);outline-offset:3px;border-radius:6px}
 body{counter-reset:s}
 section:not(.hero){counter-increment:s}
 section:not(.hero) > h2::before{content:counter(s,decimal-leading-zero);display:inline-block;margin-right:14px;font:600 .9rem 'Space Grotesk';letter-spacing:.18em;color:var(--b);vertical-align:middle;opacity:.75}
@@ -212,8 +260,10 @@ section:not(.hero) > h2::before{content:counter(s,decimal-leading-zero);display:
 <div class="floating-shape shape-2"></div>
 <div class="floating-shape shape-3"></div>
 <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
-<nav><b class="grad">Kamaldeep</b><div><a href="#about">About</a><a href="#skills">Skills</a><a href="#projects">Projects</a><a href="#certs">Certificates</a><a href="#blog">Blog</a><a href="#contact">Contact</a><a href="../admin/">Admin</a></div></nav>
+<a class="skip" href="#main">Skip to content</a>
+<nav aria-label="Primary"><b class="grad">Kamaldeep</b><div><a href="#about">About</a><a href="#skills">Skills</a><a href="#projects">Projects</a><a href="#certs">Certificates</a><a href="#blog">Blog</a><a href="#contact">Contact</a><a href="../admin/">Admin</a></div></nav>
 
+<main id="main" tabindex="-1">
 <section class="hero" id="top">
 <div class="rv">
 <span class="tag">✦ Open for work &amp; collaborations</span>
@@ -296,27 +346,29 @@ section:not(.hero) > h2::before{content:counter(s,decimal-leading-zero);display:
 <div class="card rv"><h2>Let’s <span class="grad">work together</span></h2>
 <p style="margin-bottom:24px">Have a project or an idea? Let’s grow your brand with AI.</p>
 <a class="btn pri" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=kamalsheokand615@gmail.com&amp;su=Hello%20Kamaldeep">✉ Email me</a>
-<a class="btn pri" target="_blank" rel="noopener" href="https://www.linkedin.com/in/kamal-sheokand-615-">LinkedIn</a><a class="btn pri" target="_blank" rel="noopener" href="https://github.com/kamalsheokand615-debug">GitHub</a></div>
+<a class="btn pri" target="_blank" rel="me noopener" href="https://www.linkedin.com/in/kamal-sheokand-615-">LinkedIn</a><a class="btn pri" target="_blank" rel="me noopener" href="https://github.com/kamalsheokand615-debug">GitHub</a></div>
 <form class="card rv" id="cf" style="margin-top:20px;text-align:left">
 <h3 style="margin-bottom:18px">Send me a message</h3>
-<div class="fr"><div><label for="n">Your name</label><input id="n" required placeholder="Your name"></div>
-<div><label for="e">Your email</label><input id="e" type="email" required placeholder="you@example.com"></div></div>
-<label for="s">Subject</label><input id="s" placeholder="What’s this about?">
-<label for="m">Message</label><textarea id="m" required placeholder="Tell me about your project or idea…"></textarea>
+<div class="fr"><div><label for="n">Your name</label><input id="n" name="name" autocomplete="name" required placeholder="Your name"></div>
+<div><label for="e">Your email</label><input id="e" name="email" type="email" autocomplete="email" required placeholder="you@example.com"></div></div>
+<label for="s">Subject</label><input id="s" name="subject" autocomplete="off" placeholder="What’s this about?">
+<label for="m">Message</label><textarea id="m" name="message" autocomplete="off" required placeholder="Tell me about your project or idea…"></textarea>
 <button class="btn pri" type="submit" style="border:0;cursor:pointer;font:inherit;font-weight:600">Send message ➤</button>
 <div id="st" aria-live="polite"></div>
 </form>
 </section>
+</main>
 <footer>© 2026 Kamaldeep · Digital Marketing with AI</footer>
 <button class="to-top" id="toTop" aria-label="Back to top">↑</button>
 
 <script>
+const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
 let words=["Digital Marketer with AI","SEO Specialist","Video Editor","AI Content Creator"];
 let w=0,c=0,d=false;const el=document.getElementById("type");
-window.setTypeWords=(a)=>{if(Array.isArray(a)&&a.length){words=a;w=0;c=0;d=false}};
-(function t(){const s=words[w];el.textContent=s.slice(0,c);
+window.setTypeWords=(a)=>{if(Array.isArray(a)&&a.length){words=a;w=0;c=0;d=false;if(reduceMotion)el.textContent=words[0]}};
+if(reduceMotion){el.textContent=words[0]}else{(function t(){const s=words[w];el.textContent=s.slice(0,c);
 if(!d&&c<s.length){c++;setTimeout(t,80)}else if(!d){d=true;setTimeout(t,1300)}
-else if(c>0){c--;setTimeout(t,40)}else{d=false;w=(w+1)%words.length;setTimeout(t,300)}})();
+else if(c>0){c--;setTimeout(t,40)}else{d=false;w=(w+1)%words.length;setTimeout(t,300)}})()}
 
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;
 const x=e.target;x.classList.add("in");
@@ -393,10 +445,9 @@ addEventListener("resize",resizeCanvas);resizeCanvas();
 class Particle{constructor(){this.reset()}reset(){this.x=Math.random()*canvas.width;this.y=Math.random()*canvas.height;this.size=Math.random()*2+0.5;this.speedX=(Math.random()-.5)*0.3;this.speedY=(Math.random()-.5)*0.3;this.opacity=Math.random()*.5+.1;this.color=["#2563eb","#38bdf8","#7dd3fc"][Math.floor(Math.random()*3)]}update(){this.x+=this.speedX;this.y+=this.speedY;if(this.x<0||this.x>canvas.width||this.y<0||this.y>canvas.height)this.reset()}draw(){ctx.beginPath();ctx.arc(this.x,this.y,this.size,0,Math.PI*2);ctx.fillStyle=this.color;ctx.globalAlpha=this.opacity;ctx.fill();ctx.globalAlpha=1}}
 
 function initParticles(){particlesArray=[];const count=Math.min(80,Math.floor((canvas.width*canvas.height)/15000));for(let i=0;i<count;i++)particlesArray.push(new Particle())}
-initParticles();
 
 function animateParticles(){ctx.clearRect(0,0,canvas.width,canvas.height);particlesArray.forEach(p=>{p.update();p.draw()});animationId=requestAnimationFrame(animateParticles)}
-animateParticles();
+if(reduceMotion){particles.style.display="none"}else{initParticles();animateParticles()}
 
 addEventListener("mousemove",e=>{
 particlesArray.forEach(p=>{
@@ -420,7 +471,9 @@ lastScroll=scrolled
 },{passive:true});
 
 const pageLoad=document.getElementById("pageLoad");
-addEventListener("load",()=>{setTimeout(()=>{pageLoad.classList.add("hidden")},800)});
+const finishLoad=()=>setTimeout(()=>pageLoad.classList.add("hidden"),reduceMotion?0:650);
+if(document.readyState==="complete")finishLoad();else addEventListener("load",finishLoad,{once:true});
+setTimeout(()=>pageLoad.classList.add("hidden"),2600);
 
 // Contact form aur Supabase data ab ./admin-data.js handle karta hai.
 
@@ -433,7 +486,11 @@ addEventListener("load",()=>{setTimeout(()=>{pageLoad.classList.add("hidden")},8
   if (sections.length && 'IntersectionObserver' in window) {
     const navObs = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
-        if (e.isIntersecting) links.forEach((a) => a.classList.toggle('active', a.hash === '#' + e.target.id));
+        if (e.isIntersecting) links.forEach((a) => {
+          const on = a.hash === '#' + e.target.id;
+          a.classList.toggle('active', on);
+          if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+        });
       });
     }, { rootMargin: '-45% 0px -50% 0px' });
     sections.forEach((s) => navObs.observe(s));

@@ -23,6 +23,7 @@ Live site: **https://kamal-sheokand-92.vercel.app**
 
 The live Vercel project is deployed from the **repository root** as a static site (no build command): `/` serves the root redirect, `/portfolio/` serves `portfolio/index.html`, and `/admin/` serves the prebuilt `admin/` folder. Because of this:
 
+- Root `vercel.json` redirects `/` to `/portfolio/` and adds basic security/cache headers. Root `.vercelignore` keeps `admin-app/node_modules`, build output, ZIP archives and the legacy admin out of the deployment.
 - The Google Search Console file lives at the repo root (`google76daa3dd43d14135.html`) so it is served at `https://kamal-sheokand-92.vercel.app/google76daa3dd43d14135.html`. `admin-app/public/` keeps a copy for the separate admin-only Vercel setup described below.
 - The GTM snippet is in `portfolio/index.html`, `portfolio-zip/index.html` and `admin/index.html` (the prebuilt admin page). After editing the admin source, rebuild with `npm run build:admin` so `admin/index.html` stays in sync.
 - A future Vercel project pointed at `admin-app/` would use `admin-app/index.html`, `admin-app/public/` and `admin-app/vercel.json` instead.
@@ -40,17 +41,24 @@ Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.
 
 Hero/about, skills, projects, certifications, coding profiles, blog posts, media library and contact messages. Portfolio sections hide automatically when they have no published data; if Supabase is unreachable, the original hardcoded content stays visible.
 
+The admin also includes search, ordered up/down reordering for sortable sections, read/unread message filters, image upload validation and keyboard-friendly labels.
+
 ## SEO metadata
 
-Each portfolio route keeps its own title, description, Open Graph and Twitter tags in its HTML `<head>` (`portfolio/index.html` and `portfolio-zip/index.html`). These are static and unique per route, so the admin panel no longer overrides them. Sections stay in the same single page with their existing `id` and `h2`/`h3` headings.
+Each portfolio route keeps its own title, description, Open Graph and Twitter tags in its HTML `<head>` (`portfolio/index.html` and `portfolio-zip/index.html`). Both use a self-referencing canonical URL, `og:image`/`twitter:image` (`og-image.png`), a schema.org `ProfilePage`/`Person` JSON-LD block and an inline SVG favicon. These are static and unique per route, so the admin panel no longer overrides them. Sections stay in the same single page with their existing `id` and `h2`/`h3` headings.
+
+`robots.txt` allows the public pages and blocks the admin, legacy admin and ZIP files. `sitemap.xml` lists both portfolio routes and the social share image.
 
 ## Files
 
 - `index.html` — root page that redirects visitors to `/portfolio/`
 - `portfolio/index.html`, `portfolio-zip/index.html` — portfolio pages
 - `portfolio/admin-data.js` — shared Supabase data layer for both pages
-- `admin-app/` — React admin source built from `portfolio-admin-kit.zip` (`Admin.jsx`, `admin.css`, `usePortfolio.js` pattern)
+- `admin-app/` — React admin source built from `portfolio-admin-kit.zip` (`Admin.jsx`, `admin.css`, `lib/supabase.js`)
 - `admin/` — built admin output; served at `/admin/`
+- `og-image.png`, `favicon.svg` — social share image and site icon (copied into both portfolio folders for standalone use)
+- `sitemap.xml`, `robots.txt` — crawl metadata
+- `vercel.json`, `.vercelignore` — root deployment redirect, headers and ignored files
 - `supabase-setup.sql` — permissions/policies fix
 - `admin-legacy/` — older static admin (kept for reference, not used by the current setup)
 

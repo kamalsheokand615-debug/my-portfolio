@@ -60,6 +60,8 @@ function applySettings(s) {
     const img = avatar.querySelector('.avatar-img')
     if (s.photo_url && img) {
       img.src = safeUrl(s.photo_url)
+      img.alt = s.name || 'Profile photo'
+      img.loading = 'eager'
       img.hidden = false
       avatar.classList.add('has-photo')
     } else {
@@ -122,7 +124,7 @@ function renderProjects(rows) {
     const old = Array.isArray(p.technologies) ? p.technologies : []
     const chips = [...tags, ...old].filter(Boolean)
     return `<div class="card rv">
-      ${p.image_url ? `<img src="${esc(safeUrl(p.image_url))}" alt="${esc(p.title)}" loading="lazy" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin:-24px -24px 20px">` : ''}
+      ${p.image_url ? `<img src="${esc(safeUrl(p.image_url))}" alt="${esc(p.title)}" loading="lazy" decoding="async" style="width:100%;height:160px;object-fit:cover;border-radius:12px;margin:-24px -24px 20px">` : ''}
       <h3>${esc(p.title)}</h3>
       ${p.description ? `<p>${esc(p.description)}</p>` : ''}
       ${p.problem ? `<p><b>Problem:</b> ${esc(p.problem)}</p>` : ''}
@@ -142,7 +144,7 @@ function renderCerts(rows) {
   if (rows === null) return
   if (!rows.length) return hide('#certs', true)
   replace('#certs .grid', rows.map((c) => `<div class="card rv">
-    ${c.image_url ? `<img src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" style="width:100%;height:150px;object-fit:contain;border-radius:12px;margin:-24px -24px 18px">` : ''}
+    ${c.image_url ? `<img src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" decoding="async" style="width:100%;height:150px;object-fit:contain;border-radius:12px;margin:-24px -24px 18px">` : ''}
     <h3>${esc(c.title)}</h3>
     <p>${esc(c.issuer || '')}${c.issued_on ? ` · ${esc(c.issued_on)}` : ''}</p>
     ${c.link ? `<p class="lnk"><a target="_blank" rel="noopener" href="${esc(safeUrl(c.link))}">Verify ↗</a></p>` : ''}
@@ -164,7 +166,7 @@ function renderBlogs(rows) {
   replace('#blog .grid', rows.map((b) => `<div class="card rv"><h3>${esc(b.title)}</h3>
     <p>${esc(b.excerpt || '')}</p>
     ${b.content ? `<details style="margin-top:10px;color:var(--mu);font-size:.9rem"><summary style="cursor:pointer;color:var(--b)">Read more</summary><div style="white-space:pre-wrap;margin-top:10px">${esc(b.content)}</div></details>` : ''}
-    ${b.cover_url ? `<img src="${esc(safeUrl(b.cover_url))}" alt="" loading="lazy" style="width:100%;height:140px;object-fit:cover;border-radius:12px;margin-top:14px">` : ''}
+    ${b.cover_url ? `<img src="${esc(safeUrl(b.cover_url))}" alt="" loading="lazy" decoding="async" style="width:100%;height:140px;object-fit:cover;border-radius:12px;margin-top:14px">` : ''}
   </div>`).join(''))
   hide('#blog', false)
 }
@@ -178,6 +180,7 @@ function bindContact() {
     const val = (id) => document.getElementById(id)?.value.trim() || ''
     const status = document.getElementById('st')
     const name = val('n'), email = val('e'), subject = val('s'), message = val('m')
+    if (!name || !email || !message) { status.textContent = 'Please fill in your name, email and message.'; return }
     const payload = { name, email, message: (subject ? `${subject}\n\n` : '') + message }
     status.textContent = 'Sending…'
     let ok = false
@@ -198,7 +201,7 @@ function bindContact() {
     const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\n${message}`)
     const sub = encodeURIComponent(subject || `Portfolio enquiry from ${name}`)
     const compose = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(EMAIL)}&su=${sub}&body=${body}`
-    window.open(compose, '_blank')
+    window.open(compose, '_blank', 'noopener')
     status.textContent = 'Saved locally is nahi ho paya — Gmail open ho gaya, wahan se send kar dein.'
   })
 }

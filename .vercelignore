@@ -1,0 +1,8 @@
+# Keep local-only and bulky files out of the static Vercel deployment.
+admin-app/node_modules/
+admin-app/dist/
+**/*.zip
+admin-legacy/
+supabase-setup.sql
+portfolio/README.txt
+portfolio-zip/README.txt

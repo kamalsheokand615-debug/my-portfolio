@@ -1,5 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /admin-app/
 Disallow: /admin-legacy/
+Disallow: /*.zip$
+Disallow: /supabase-setup.sql
+
 Sitemap: https://kamal-sheokand-92.vercel.app/sitemap.xml

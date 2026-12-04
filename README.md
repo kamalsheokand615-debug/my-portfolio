@@ -19,7 +19,7 @@ node scripts/dev-server.js        # port 8000 (PORT env optional)
 
 Do **not** use `python -m http.server`: it only serves static files and cannot run `api/` or `vercel.json`, so `/blog` and `/blog/<slug>` return 404. The official Vercel equivalent is `npx vercel dev`.
 
-`/blog` reads published posts from Supabase; it needs `supabase-setup.sql` + `supabase/blog-schema.sql` applied and network access, otherwise it renders an error page. `/admin` is the prebuilt static `admin/` output (rebuild with `cd admin-app && npm run build:admin` after editing source); the React source can also be run standalone with `cd admin-app && npm run dev` (Vite port 5173).
+`/blog` reads published posts from Supabase and needs network access. Run `supabase-setup.sql` + `supabase/blog-schema.sql` for the full blog; without the blog schema it falls back to the legacy `published` flag so the public page still loads, but the admin Blog Agent stays disabled. If Supabase is unreachable it renders an error page. `/admin` is the prebuilt static `admin/` output (rebuild with `cd admin-app && npm run build:admin` after editing source); the React source can also be run standalone with `cd admin-app && npm run dev` (Vite port 5173).
 
 Codespaces public URLs use the same paths with `https://<codespace>-8000.app.github.dev/`.
 
@@ -47,6 +47,14 @@ The live Vercel project is deployed from the **repository root** as a static sit
 5. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel. Alternatively, when `certifications` is empty, open **Admin → Certifications** and click **Add 3 fallback certificates**.
 6. Sign in at `/admin/` and open **Blog Agent**.
 
+Verify the whole setup from the repo root (uses the public anon key from `admin-app/.env`):
+
+```bash
+node scripts/check-setup.js
+```
+
+It checks the required tables/columns, the `media` bucket, the seeded settings row, certifications and the deployed `blog-agent` Edge Function, and prints the exact next step for anything missing.
+
 Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.
 
 Scheduled publishing uses `pg_cron`. Enable it in Supabase → Database → Extensions, then re-run the cron block at the bottom of `supabase/blog-schema.sql` (or run `select public.publish_scheduled_blogs();` manually). The cron job runs every 5 minutes.
@@ -64,24 +72,53 @@ The admin **Blog Agent** page is a full editor, not a bulk generator. It is desi
 - **Internal links:** only existing published posts are allowed. For the very first post there are no other published posts, so the checklist allows zero links; later posts need 2–3.
 - **No auto-publish:** the AI only fills the editor. It never publishes or schedules a post. Scheduled posts publish from the database cron job at the chosen time.
 
-The AI runs in the Supabase Edge Function `supabase/functions/generate-blog/index.ts`. The API key stays in Edge Function secrets and never reaches the browser.
+The AI runs in the Supabase Edge Function `supabase/functions/blog-agent/` and calls Groq's OpenAI-compatible API. The `GROQ_API_KEY` stays in Edge Function secrets and never reaches the browser. The model is the single `GROQ_MODEL` constant in `config.ts` (currently `openai/gpt-oss-120b`).
+
+The function verifies the Supabase JWT, checks that the user is the admin (`public.is_admin()` plus the `ADMIN_EMAIL` secret), rate-limits each user to 12 requests per minute, retries Groq 429/5xx responses with backoff, validates every JSON answer and retries once with a repair note. Long blogs are written in two section chunks so a single request cannot time out.
 
 ### Deploy the Edge Function
 
 ```bash
 supabase login
 supabase link --project-ref zmzaagojbcdzrpmakddf
-supabase functions deploy generate-blog
-supabase secrets set AI_API_KEY=your-provider-key
-# Optional, defaults shown:
-supabase secrets set AI_MODEL=gpt-4o-mini AI_BASE_URL=https://api.openai.com/v1
-# Optional: lock CORS to the admin origin
-supabase secrets set ALLOWED_ORIGIN=https://kamal-sheokand-92.vercel.app
+supabase secrets set GROQ_API_KEY=your-groq-key
+supabase functions deploy blog-agent
 ```
 
-`AI_BASE_URL` + `AI_MODEL` accept any OpenAI-compatible `/chat/completions` provider (OpenAI, OpenRouter, Groq, Together, etc.). The function asks for JSON mode and retries without it if the provider does not support it.
+Optional secrets:
 
-Set `SITE_URL` as a function secret if the public domain changes. The default is `https://kamal-sheokand-92.vercel.app`.
+```bash
+# Lock browser CORS to the admin origin (comma-separated list is allowed)
+supabase secrets set ALLOWED_ORIGINS=https://kamal-sheokand-92.vercel.app,http://localhost:5173,http://localhost:8000
+# If the public domain or admin email changes
+supabase secrets set SITE_URL=https://kamal-sheokand-92.vercel.app ADMIN_EMAIL=kamalsheokand615@gmail.com
+```
+
+The key is read only through `Deno.env.get('GROQ_API_KEY')`. Do not add it to `admin-app/.env`, a `VITE_` variable, the console or the source. To switch Groq models later, edit `GROQ_MODEL` in `supabase/functions/blog-agent/config.ts` and redeploy.
+
+### Test with a sample keyword
+
+Sign in at `/admin/`, open **Blog Agent**, enter focus keyword `ai video editing`, 3 real experience notes, target reader `small business owners in India`, language `Hinglish`, and category `AI`. Then click **Generate Outline** → **Approve this outline** → **Write Full Blog** → **Fill SEO Fields** → **Check My Blog**.
+
+You can also call the function directly with an admin access token:
+
+```bash
+curl -i -X POST "$SUPABASE_URL/functions/v1/blog-agent" \
+  -H "Authorization: Bearer $ADMIN_ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "generate_outline",
+    "blog": {
+      "focus_keyword": "ai video editing",
+      "experience_notes": ["I edited 3 short videos for Cakes Villa Narwana.", "I used AI captions and checked them manually.", "I tracked views and watch time for 2 weeks."],
+      "target_reader": "small business owners in India",
+      "language": "Hinglish",
+      "category": "AI"
+    }
+  }'
+```
+
+`ADMIN_ACCESS_TOKEN` is the Supabase session access token from the signed-in admin, not the anon key. A missing token returns `401`; a non-admin token returns `403`.
 
 ## Public blog routes
 
@@ -113,8 +150,10 @@ Each portfolio route keeps its own title, description, Open Graph and Twitter ta
 - `admin-app/` — React admin source (`Admin.jsx`, `admin/blog/*`, `admin.css`, `lib/supabase.js`)
 - `admin/` — built admin output; served at `/admin/`
 - `api/`, `lib/blog.js` — Vercel Functions and server-side blog renderer
+- `scripts/check-setup.js` — verifies the live Supabase tables, bucket and Edge Function
 - `supabase/blog-schema.sql` — blog tables, categories, RLS, triggers and scheduled publishing
-- `supabase/functions/generate-blog/` — AI Edge Function
+- `supabase/functions/blog-agent/` — Groq-powered AI Edge Function (outline, full draft, SEO, field regenerate, editorial check)
+- `supabase/functions/generate-blog/` — legacy generic AI function (the admin now uses `blog-agent`)
 - `blog-placeholder.svg` — fallback cover image for broken links
 - `og-image.png`, `favicon.svg` — social share image and site icon (copied into both portfolio folders for standalone use)
 - `robots.txt` — crawl rules; the sitemap is generated at `/sitemap.xml`

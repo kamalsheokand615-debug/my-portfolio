@@ -185,7 +185,7 @@ export function buildChecklist(blog, { allBlogs = [], coverState = null } = {}) 
   add('slug-keyword', 'Focus keyword is in the slug', !!focus && !!keywordForSlug && slug.includes(keywordForSlug),
     !focus ? 'Add a focus keyword first' : slug || 'Add a slug')
 
-  add('meta-title', 'Meta title is 60 characters or fewer', metaTitle.length > 0 && metaTitle.length <= 60,
+  add('meta-title', 'Meta title is 60 characters or fewer and uses "|"', metaTitle.length > 0 && metaTitle.length <= 60 && metaTitle.includes('|'),
     `${metaTitle.length}/60 characters`)
 
   add('meta-description', 'Meta description is 140–160 characters', metaDescription.length >= 140 && metaDescription.length <= 160,

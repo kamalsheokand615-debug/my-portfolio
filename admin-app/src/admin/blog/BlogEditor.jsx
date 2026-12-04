@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import {
   blankBlog,
@@ -13,6 +13,7 @@ import {
   wordCount,
 } from './checks'
 import { agentErrorHelp, callAgent } from './api'
+import { shortIssues, validateAgentResult } from './agentRules'
 import { IMAGE_FALLBACK, processCoverImage, uploadCover, validateCoverUrl } from './image'
 
 const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://kamal-sheokand-92.vercel.app').replace(/\/+$/, '')
@@ -130,7 +131,10 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
   const [busy, setBusy] = useState('')
   const [coverState, setCoverState] = useState({ status: 'idle' })
   const [agentError, setAgentError] = useState('')
+  const [agentWarning, setAgentWarning] = useState('')
   const [aiResult, setAiResult] = useState(null)
+  const lastAction = useRef(null)
+  const pinnedSlug = useRef(initial?.slug ? slugify(initial.slug) : '')
   const [scheduledInput, setScheduledInput] = useState(() => (
     initial?.scheduled_at ? toLocalInput(initial.scheduled_at) : ''
   ))
@@ -165,19 +169,52 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
     }
   }, [form.cover_image_url])
 
-  async function runAgent(key, body) {
+  async function runAgent(key, body, validate) {
     setBusy(key)
     setAgentError('')
+    setAgentWarning('')
     try {
-      return await callAgent(body)
+      const request = async (payload) => {
+        const data = await callAgent(payload)
+        return { data, issues: validate ? validate(data) : [] }
+      }
+
+      let result = await request(body)
+      if (result.issues.length) {
+        toast('AI output length rules se match nahi hua. Ek baar auto-regenerate kar raha hoon…')
+        result = await request({ ...body, repair: result.issues })
+      }
+
+      if (result.issues.length) {
+        const message = `AI output abhi bhi rules se match nahi hua: ${shortIssues(result.issues)} Aap fields manually edit karke checklist pass kar sakte hain.`
+        setAgentWarning(message)
+        toast(message, true)
+      } else if (Array.isArray(result.data?.warnings) && result.data.warnings.length) {
+        const message = `AI note: ${shortIssues(result.data.warnings, 2)}`
+        setAgentWarning(message)
+        toast(message, true)
+      }
+      return result.data
     } catch (error) {
-      const message = agentErrorHelp(error.message)
+      const message = agentErrorHelp(error)
       setAgentError(message)
       toast(message, true)
       return null
     } finally {
       setBusy('')
     }
+  }
+
+  function retryLast() {
+    const action = lastAction.current
+    if (!action) return
+    setAgentError('')
+    setAgentWarning('')
+    if (action.type === 'outline') generateOutline()
+    else if (action.type === 'full') writeFullBlog()
+    else if (action.type === 'seo') fillSeo()
+    else if (action.type === 'field') regenerate(action.field)
+    else if (action.type === 'check') checkBlog()
   }
 
   async function persist(statusOverride) {
@@ -201,11 +238,13 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
     setBusy('save')
     try {
       const payload = payloadFor({ ...form, status: nextStatus, scheduled_at: scheduledInput })
+      if (isPublished && pinnedSlug.current) payload.slug = pinnedSlug.current
       const request = form.id
         ? supabase.from('blogs').update(payload).eq('id', form.id)
         : supabase.from('blogs').insert(payload)
       const { data, error } = await request.select().single()
       if (error) throw error
+      if (data.status === 'published') pinnedSlug.current = slugify(data.slug)
       const normalized = normalizeChecklistBlog(data)
       setForm(normalized)
       setScheduledInput(data.scheduled_at ? toLocalInput(data.scheduled_at) : scheduledInput)
@@ -231,12 +270,17 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
   }
 
   async function generateOutline() {
+    lastAction.current = { type: 'outline' }
     const problem = setupProblems(form)
     if (problem) {
       toast(problem, true)
       return
     }
-    const data = await runAgent('outline', { action: 'outline', blog: form })
+    const data = await runAgent(
+      'outline',
+      { action: 'generate_outline', blog: form },
+      (result) => validateAgentResult('generate_outline', result, form),
+    )
     if (!data) return
     update({
       title_options: (data.title_options || []).slice(0, 3),
@@ -247,6 +291,7 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
   }
 
   async function writeFullBlog() {
+    lastAction.current = { type: 'full' }
     const problem = setupProblems(form)
     if (problem) {
       toast(problem, true)
@@ -260,38 +305,38 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
       toast('Approve the outline before writing the full blog', true)
       return
     }
-    const data = await runAgent('full', {
-      action: 'full',
-      blog: form,
-      outline: form.outline,
-      outlineApproved: true,
-    })
+    const data = await runAgent(
+      'full',
+      {
+        action: 'write_full_blog',
+        blog: form,
+        outline: form.outline,
+        outline_approved: true,
+      },
+      (result) => validateAgentResult('write_full_blog', result, form),
+    )
     if (!data) return
     const patch = {
-      title: data.title || form.title,
-      meta_title: data.meta_title || '',
-      meta_description: data.meta_description || '',
-      excerpt: data.excerpt || '',
-      tags: data.tags || [],
-      cover_image_alt: data.cover_image_alt || '',
       content: data.content || '',
-      faqs: data.faqs || [],
-      internal_links: data.internal_links || [],
       facts_to_check: data.facts_to_check || [],
-      title_options: data.title_options || form.title_options,
       facts_checked: false,
     }
-    if (!isPublished && data.slug) patch.slug = data.slug
+    if (Array.isArray(data.title_options) && data.title_options.length) patch.title_options = data.title_options
     update(patch)
-    toast('Full draft written. Review every fact before publishing.')
+    toast(`Full draft written (${data.word_count || '—'} words). Review every fact before publishing.`)
   }
 
   async function fillSeo() {
+    lastAction.current = { type: 'seo' }
     if (!clean(form.content)) {
       toast('Write or generate the blog content first', true)
       return
     }
-    const data = await runAgent('seo', { action: 'seo', blog: form })
+    const data = await runAgent(
+      'seo',
+      { action: 'fill_seo_fields', blog: form },
+      (result) => validateAgentResult('fill_seo_fields', result, form),
+    )
     if (!data) return
     const patch = {
       meta_title: data.meta_title || '',
@@ -301,20 +346,29 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
       cover_image_alt: data.cover_image_alt || '',
       faqs: data.faqs || [],
       internal_links: data.internal_links || [],
-      title_options: data.title_options || form.title_options,
+      title_options: Array.isArray(data.title_options) && data.title_options.length
+        ? data.title_options
+        : form.title_options,
+      facts_checked: false,
     }
     if (data.title) patch.title = data.title
+    if (Array.isArray(data.facts_to_check) && data.facts_to_check.length) patch.facts_to_check = data.facts_to_check
     if (!isPublished && data.slug) patch.slug = data.slug
     update(patch)
     toast('SEO fields filled. Check the live checklist on the right.')
   }
 
   async function regenerate(field) {
+    lastAction.current = { type: 'field', field }
     if (field === 'slug' && isPublished) {
       toast('Slug is locked after publishing', true)
       return
     }
-    const data = await runAgent(`field:${field}`, { action: 'field', field, blog: form })
+    const data = await runAgent(
+      `field:${field}`,
+      { action: 'regenerate_field', field, blog: form },
+      (result) => validateAgentResult('regenerate_field', result, form),
+    )
     if (!data) return
 
     if (field === 'title') {
@@ -323,7 +377,13 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
       return
     }
     if (field === 'content') {
-      update({ content: String(data.value || ''), facts_checked: false })
+      update({
+        content: String(data.value || ''),
+        facts_to_check: Array.isArray(data.facts_to_check) && data.facts_to_check.length
+          ? data.facts_to_check
+          : form.facts_to_check,
+        facts_checked: false,
+      })
       toast('Content regenerated. Review Facts to Check again before publishing.', true)
       return
     }
@@ -348,11 +408,16 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
   }
 
   async function checkBlog() {
+    lastAction.current = { type: 'check' }
     if (!clean(form.content)) {
       toast('Write the blog content first', true)
       return
     }
-    const data = await runAgent('check', { action: 'check', blog: form })
+    const data = await runAgent(
+      'check',
+      { action: 'check_my_blog', blog: form },
+      (result) => validateAgentResult('check_my_blog', result, form),
+    )
     if (data) setAiResult(data)
   }
 
@@ -435,7 +500,25 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
           </button>
         </div>
 
-        {agentError && <div className="card field-error" role="alert">{agentError}</div>}
+        {agentError && (
+          <div className="card field-error agent-problem" role="alert">
+            <div><b>AI error:</b> {agentError}</div>
+            <div className="actions">
+              <button type="button" className="btn sm" onClick={retryLast} disabled={!!busy}>Retry</button>
+              <button type="button" className="btn ghost sm" onClick={() => setAgentError('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
+
+        {agentWarning && (
+          <div className="card field-warn agent-problem" role="status">
+            <div><b>Review needed:</b> {agentWarning}</div>
+            <div className="actions">
+              <button type="button" className="btn sm" onClick={retryLast} disabled={!!busy}>Retry</button>
+              <button type="button" className="btn ghost sm" onClick={() => setAgentWarning('')}>Dismiss</button>
+            </div>
+          </div>
+        )}
 
         <div className="card form">
           <div className="section-title">
@@ -553,7 +636,12 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
             <div className="ai-result">
               <div className="outline-head">
                 <b>Editorial check</b>
-                <button type="button" className="btn ghost sm" onClick={() => setAiResult(null)}>Close</button>
+                <div className="field-tools">
+                  {Number.isFinite(aiResult.score) && (
+                    <span className={'counter ' + (aiResult.score >= 90 ? 'good' : 'bad')}>{aiResult.score}/100</span>
+                  )}
+                  <button type="button" className="btn ghost sm" onClick={() => setAiResult(null)}>Close</button>
+                </div>
               </div>
               <p>{aiResult.summary || 'No summary returned.'}</p>
               {aiResult.issues?.length ? (
@@ -563,6 +651,11 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
                   ))}
                 </ul>
               ) : <p className="good-copy">No issues found by the editor pass.</p>}
+              {aiResult.checklist?.length > 0 && (
+                <p className="field-help">
+                  Local checklist: {aiResult.checklist.filter((item) => item.ok).length}/{aiResult.checklist.length} items pass.
+                </p>
+              )}
             </div>
           )}
 
@@ -834,8 +927,8 @@ export default function BlogEditor({ initial, allBlogs, categories, onSaved, onC
             {fieldHead('Status')}
             <select value={form.status} onChange={(event) => changeStatus(event.target.value)} disabled={!!busy}>
               <option value="draft">Draft</option>
-              <option value="scheduled">Scheduled</option>
-              <option value="published">Published</option>
+              <option value="scheduled" disabled={!checklist.canPublish && form.status !== 'scheduled'}>Scheduled (locked)</option>
+              <option value="published" disabled={!checklist.canPublish && form.status !== 'published'}>Published (locked)</option>
             </select>
           </div>
 

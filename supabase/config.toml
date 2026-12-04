@@ -2,3 +2,6 @@ project_id = "zmzaagojbcdzrpmakddf"
 
 [functions.generate-blog]
 verify_jwt = true
+
+[functions.blog-agent]
+verify_jwt = true

@@ -17,6 +17,8 @@ section.wide{max-width:1320px}
 .good-copy{color:var(--accent)!important}
 .field-error-text{color:var(--danger)!important}
 .field-error{border-color:#e6b8b3;background:#fdf4f3;color:#8f2f25;font-size:13px}
+.field-warn{border-color:#e6d3a3;background:#fffaf0;color:#7a5a00;font-size:13px}
+.agent-problem{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .counter{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
 .counter.bad{color:var(--danger)}
 .counter.good{color:var(--accent)}

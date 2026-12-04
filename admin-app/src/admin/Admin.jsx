@@ -256,8 +256,9 @@ function Crud({ cfg, toast }) {
   const importFallbackCerts = async () => {
     setImporting(true)
     const existing = new Set((rows || []).map((r) => r[cfg.title]))
+    const baseOrder = Math.max(0, ...(rows || []).map((r) => Number(r.sort_order) || 0))
     const missing = FALLBACK_CERTS.filter((c) => !existing.has(c.title)).map((c, i) => ({
-      title: c.title, issuer: null, issued_on: null, image_url: '', link: c.link, sort_order: i + 1, visible: true,
+      title: c.title, issuer: null, issued_on: null, image_url: '', link: c.link, sort_order: baseOrder + i + 1, visible: true,
     }))
     if (!missing.length) {
       setImporting(false)
@@ -298,7 +299,7 @@ function Crud({ cfg, toast }) {
       {rows === null ? <p>Loading…</p> : shown.length === 0 ? (
         <div className="card empty">
           <p>{q ? 'No matching items.' : 'Abhi kuch nahi hai. “Add new” dabakar pehla item banao.'}</p>
-          {!q && cfg.table === 'certifications' && (
+          {!q && !err && cfg.table === 'certifications' && (
             <button className="btn" style={{ marginTop: 14 }} onClick={importFallbackCerts} disabled={importing}>
               {importing ? 'Adding…' : 'Add 3 fallback certificates'}
             </button>

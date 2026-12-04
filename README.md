@@ -44,7 +44,8 @@ The live Vercel project is deployed from the **repository root** as a static sit
 2. Run `supabase-setup.sql` from this folder. It grants read access, fixes RLS policies, creates the `media` bucket and seeds the site settings row.
 3. Run `supabase/blog-schema.sql` next. It adds the blog agent columns, the `categories` table, unique slug/keyword indexes, the publish/slug-lock/reading-time triggers, RLS and `publish_scheduled_blogs()`.
 4. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
-5. Sign in at `/admin/` and open **Blog Agent**.
+5. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel.
+6. Sign in at `/admin/` and open **Blog Agent**.
 
 Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.
 
@@ -94,7 +95,7 @@ Files: `api/blog.js`, `api/post.js`, `api/sitemap.js` and the shared renderer `l
 
 ## What the admin can edit
 
-Hero/about, skills, projects, certifications, coding profiles, blog posts with the AI agent, media library and contact messages. Portfolio sections hide automatically when they have no published data; if Supabase is unreachable, the original hardcoded content stays visible.
+Hero/about, skills, projects, certifications, coding profiles, blog posts with the AI agent, media library and contact messages. Portfolio sections hide automatically when they have no published data; if Supabase is unreachable, the original hardcoded content stays visible. Certifications are the exception: an empty `certifications` table keeps the section and its hardcoded cards visible, so the `#certs` nav link never dead-ends.
 
 The admin also includes search, ordered up/down reordering for sortable sections, read/unread message filters, image upload validation and keyboard-friendly labels.
 

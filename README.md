@@ -44,7 +44,7 @@ The live Vercel project is deployed from the **repository root** as a static sit
 2. Run `supabase-setup.sql` from this folder. It grants read access, fixes RLS policies, creates the `media` bucket and seeds the site settings row.
 3. Run `supabase/blog-schema.sql` next. It adds the blog agent columns, the `categories` table, unique slug/keyword indexes, the publish/slug-lock/reading-time triggers, RLS and `publish_scheduled_blogs()`.
 4. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
-5. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel.
+5. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel. Alternatively, when `certifications` is empty, open **Admin → Certifications** and click **Add 3 fallback certificates**.
 6. Sign in at `/admin/` and open **Blog Agent**.
 
 Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.

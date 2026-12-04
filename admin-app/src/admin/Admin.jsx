@@ -47,6 +47,13 @@ const SECTIONS = {
   },
 }
 
+// Certifications table khaali ho to admin ek click me ye starter rows add kar sakta hai.
+const FALLBACK_CERTS = [
+  { title: 'Digital Marketing with AI', link: 'https://www.linkedin.com/in/kamal-sheokand-615-' },
+  { title: 'SEO Fundamentals', link: 'https://www.linkedin.com/in/kamal-sheokand-615-' },
+  { title: 'Generative AI Basics', link: 'https://www.linkedin.com/in/kamal-sheokand-615-' },
+]
+
 const SETTINGS_FIELDS = [
   ['name', 'Your name', 'text'], ['tagline', 'Tagline', 'text'], ['bio', 'About you', 'textarea-lg'],
   ['photo_url', 'Profile photo', 'image'], ['resume_url', 'Resume (PDF link)', 'url'],
@@ -206,6 +213,7 @@ function Crud({ cfg, toast }) {
   const [rows, setRows] = useState(null), [edit, setEdit] = useState(null), [q, setQ] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [importing, setImporting] = useState(false)
   const canOrder = (cfg.order || 'sort_order') === 'sort_order'
   const load = useCallback(async () => {
     const order = cfg.order || 'sort_order'
@@ -245,6 +253,22 @@ function Crud({ cfg, toast }) {
     if (bad) toast(bad.error.message, true)
     load()
   }
+  const importFallbackCerts = async () => {
+    setImporting(true)
+    const existing = new Set((rows || []).map((r) => r[cfg.title]))
+    const missing = FALLBACK_CERTS.filter((c) => !existing.has(c.title)).map((c, i) => ({
+      title: c.title, issuer: null, issued_on: null, image_url: '', link: c.link, sort_order: i + 1, visible: true,
+    }))
+    if (!missing.length) {
+      setImporting(false)
+      toast('Fallback certificates already added')
+      return
+    }
+    const { error } = await supabase.from(cfg.table).insert(missing)
+    setImporting(false)
+    toast(error ? error.message : `${missing.length} certificates added`, !!error)
+    if (!error) load()
+  }
 
   if (edit) return (
     <div className="card form">
@@ -272,7 +296,14 @@ function Crud({ cfg, toast }) {
       </div>
       {err && <div className="card empty">Could not load {cfg.label}: {err}</div>}
       {rows === null ? <p>Loading…</p> : shown.length === 0 ? (
-        <div className="card empty">{q ? 'No matching items.' : 'Abhi kuch nahi hai. “Add new” dabakar pehla item banao.'}</div>
+        <div className="card empty">
+          <p>{q ? 'No matching items.' : 'Abhi kuch nahi hai. “Add new” dabakar pehla item banao.'}</p>
+          {!q && cfg.table === 'certifications' && (
+            <button className="btn" style={{ marginTop: 14 }} onClick={importFallbackCerts} disabled={importing}>
+              {importing ? 'Adding…' : 'Add 3 fallback certificates'}
+            </button>
+          )}
+        </div>
       ) : (
         <div className="list">
           {shown.map((r) => (

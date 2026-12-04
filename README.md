@@ -4,12 +4,22 @@ Animated static portfolio supported by a Supabase-backed no-code admin panel. Bo
 
 ## Local preview
 
-With the HTTP server running on port 8000:
+Run the local dev server (no dependencies; serves static files, applies `vercel.json` rewrites/redirects, and runs the `api/` serverless functions):
+
+```bash
+node scripts/dev-server.js        # port 8000 (PORT env optional)
+```
 
 - Site root: `http://localhost:8000/` redirects to the portfolio
 - Portfolio: `http://localhost:8000/portfolio/`
 - Zip version: `http://localhost:8000/portfolio-zip/`
 - Admin panel: `http://localhost:8000/admin/`
+- Blog: `http://localhost:8000/blog` and `http://localhost:8000/blog/<slug>`
+- Sitemap: `http://localhost:8000/sitemap.xml`
+
+Do **not** use `python -m http.server`: it only serves static files and cannot run `api/` or `vercel.json`, so `/blog` and `/blog/<slug>` return 404. The official Vercel equivalent is `npx vercel dev`.
+
+`/blog` reads published posts from Supabase; it needs `supabase-setup.sql` + `supabase/blog-schema.sql` applied and network access, otherwise it renders an error page. `/admin` is the prebuilt static `admin/` output (rebuild with `cd admin-app && npm run build:admin` after editing source); the React source can also be run standalone with `cd admin-app && npm run dev` (Vite port 5173).
 
 Codespaces public URLs use the same paths with `https://<codespace>-8000.app.github.dev/`.
 

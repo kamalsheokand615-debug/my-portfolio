@@ -141,8 +141,8 @@ function renderProjects(rows) {
 }
 
 function renderCerts(rows) {
-  if (rows === null) return
-  if (!rows.length) return hide('#certs', true)
+  if (rows === null) return // DB unavailable: hardcoded fallback certs remain visible
+  if (!rows.length) return hide('#certs', false) // no certifications in DB: keep section visible with fallback
   replace('#certs .grid', rows.map((c) => `<div class="card rv">
     ${c.image_url ? `<img src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" decoding="async" style="width:100%;height:150px;object-fit:contain;border-radius:12px;margin:-24px -24px 18px">` : ''}
     <h3>${esc(c.title)}</h3>

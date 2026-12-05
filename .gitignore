@@ -4,5 +4,9 @@ dist/
 .env.*
 .db-url
 .supabase-service-key
+.supabase-access-token
+.supabase/
+*.token
+*.token.txt
 supabase/.temp/
 *.log

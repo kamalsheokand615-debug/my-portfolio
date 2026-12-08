@@ -43,9 +43,10 @@ The live Vercel project is deployed from the **repository root** as a static sit
 1. Open Supabase Dashboard → SQL Editor.
 2. Run `supabase-setup.sql` from this folder. It grants read access, fixes RLS policies, creates the `media` bucket and seeds the site settings row.
 3. Run `supabase/blog-schema.sql` next. It adds the blog agent columns, the `categories` table, unique slug/keyword indexes, the publish/slug-lock/reading-time triggers, RLS and `publish_scheduled_blogs()`.
-4. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
-5. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel. Alternatively, when `certifications` is empty, open **Admin → Certifications** and click **Add 3 fallback certificates**.
-6. Sign in at `/admin/` and open **Blog Agent**.
+4. Run `supabase/auto-blog-schema.sql`. It adds the topic queue, auto-blog settings, run log, `needs_review` columns on `blogs`, the atomic claim/cron functions and the admin-only RLS. It also schedules the weekly job **if** `pg_cron` is enabled.
+5. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
+6. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel. Alternatively, when `certifications` is empty, open **Admin → Certifications** and click **Add 3 fallback certificates**.
+7. Sign in at `/admin/` and open **Blog Agent** (manual editor) or **Auto Blog** (queue + scheduler).
 
 Verify the whole setup from the repo root (uses the public anon key from `admin-app/.env`):
 
@@ -53,7 +54,7 @@ Verify the whole setup from the repo root (uses the public anon key from `admin-
 node scripts/check-setup.js
 ```
 
-It checks the required tables/columns, the `media` bucket, the seeded settings row, certifications and the deployed `blog-agent` Edge Function, and prints the exact next step for anything missing.
+It checks the required tables/columns, the `media` bucket, the seeded settings row, certifications and the deployed `blog-agent` / `auto-blog` Edge Functions, and prints the exact next step for anything missing.
 
 Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.
 
@@ -120,6 +121,45 @@ curl -i -X POST "$SUPABASE_URL/functions/v1/blog-agent" \
 
 `ADMIN_ACCESS_TOKEN` is the Supabase session access token from the signed-in admin, not the anon key. A missing token returns `401`; a non-admin token returns `403`.
 
+## Auto Blog (queue + scheduler)
+
+**Admin → Auto Blog** turns the Blog Agent into a scheduled draft machine. It reuses the same `generate_outline` → `write_full_blog` → `fill_seo_fields` actions and the same validation/checklist. AI still cannot invent facts, numbers or experiences: every topic needs 3–5 real experience notes.
+
+- **Topic Queue:** add, edit, delete, reorder, bulk add. A topic needs a 2–5 word focus keyword, 3–5 experience notes (15+ characters each), target reader, language and category. Empty/invalid topics are rejected by both the UI and the database.
+- **Settings:** ON/OFF, interval days (default 7), max blogs per month (default 4), preferred publish time (Asia/Kolkata), default cover image, and Auto-publish (default **OFF**).
+- **Run now** processes the next queued topic immediately (it skips the interval, but still respects the 1-blog-per-day and monthly caps). Failed topics have a **Retry** button.
+- **No public access:** the function accepts only the cron secret (`x-cron-secret`, supplied by `pg_net`) or a signed-in admin session. The gateway JWT check is off only so the cron call can reach the function; the function checks auth itself.
+- **Limits and retries:** one successful blog per IST day, monthly cap, one automatic retry per run, then the topic becomes `failed` with `error_message`. Every run is logged in `auto_blog_runs`.
+- **Auto-publish OFF (default):** every generated post is saved as a draft with a **Review needed** badge and review notes. **Auto-publish ON:** a post is published only when all SEO checks pass, content is 800–1500 words, the focus keyword is correct, there is no `TODO`/placeholder text, and Facts to Check has at most 5 items. Otherwise it stays a draft with **Needs review**. Facts are never auto-ticked — the review notes always list unchecked facts.
+
+### Deploy
+
+```bash
+supabase functions deploy auto-blog
+```
+
+`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and the `GROQ_API_KEY` are injected by Supabase; no extra secret is needed. The shared blog-agent secrets (`GROQ_API_KEY`, `ADMIN_EMAIL`, `SITE_URL`) are already used.
+
+### Enable pg_cron
+
+1. Supabase Dashboard → **Database → Extensions** → enable `pg_cron` (and `pg_net` if it is listed separately).
+2. Re-run `supabase/auto-blog-schema.sql` (safe to re-run), or run:
+
+```sql
+select public.reschedule_auto_blog_cron();
+```
+
+Saving the settings in **Admin → Auto Blog** re-runs that function automatically. The job runs once a day at the preferred time; the function itself enforces the interval, monthly cap and one-per-day rule.
+
+### Test
+
+1. Add one topic in **Admin → Auto Blog** (3 real experience notes).
+2. Click **Run now**. The first time, Groq can take 1–3 minutes (outline + content + SEO).
+3. Open **Blog Agent**: a new draft with the `auto` + `Review needed` badges should be there, and **Last run** should show `success`.
+4. Turn **Auto Blog** ON only after the queue and draft look right. Leave **Auto-publish** OFF until you have checked facts for a few posts.
+
+If `Run now` says the tables are missing, run `supabase/auto-blog-schema.sql`. If it says `SERVICE_ROLE_KEY` is missing, redeploy the function (Supabase injects it automatically). After editing the admin UI, rebuild with `cd admin-app && npm run build:admin`.
+
 ## Public blog routes
 
 The Vercel root project serves real server-rendered HTML, so blog text, titles, canonical tags and JSON-LD are in **View Page Source** (not injected by client-side JavaScript).
@@ -152,7 +192,9 @@ Each portfolio route keeps its own title, description, Open Graph and Twitter ta
 - `api/`, `lib/blog.js` — Vercel Functions and server-side blog renderer
 - `scripts/check-setup.js` — verifies the live Supabase tables, bucket and Edge Function
 - `supabase/blog-schema.sql` — blog tables, categories, RLS, triggers and scheduled publishing
+- `supabase/auto-blog-schema.sql` — topic queue, auto-blog settings/run log, admin RLS, claim + pg_cron/pg_net functions
 - `supabase/functions/blog-agent/` — Groq-powered AI Edge Function (outline, full draft, SEO, field regenerate, editorial check)
+- `supabase/functions/auto-blog/` — queue worker that reuses blog-agent actions and saves/publishes drafts on a schedule
 - `supabase/functions/generate-blog/` — legacy generic AI function (the admin now uses `blog-agent`)
 - `blog-placeholder.svg` — fallback cover image for broken links
 - `og-image.png`, `favicon.svg` — social share image and site icon (copied into both portfolio folders for standalone use)

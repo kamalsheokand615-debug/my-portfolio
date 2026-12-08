@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useId } from 'react'
 import { supabase } from '../lib/supabase'
 import Blogs from './blog/Blogs'
+import AutoBlog from './blog/AutoBlog'
 import './admin.css'
 import './blog/blog.css'
 
@@ -64,7 +65,7 @@ const SETTINGS_FIELDS = [
 const NAV = [
   ['dashboard', 'Dashboard'], ['settings', 'Hero & About'],
   ...Object.entries(SECTIONS).map(([k, v]) => [k, v.label]),
-  ['blogs', 'Blog Agent'], ['messages', 'Messages'], ['media', 'Media Library'],
+  ['blogs', 'Blog Agent'], ['autoblog', 'Auto Blog'], ['messages', 'Messages'], ['media', 'Media Library'],
 ]
 
 // ---- Chhote helpers ----
@@ -157,17 +158,25 @@ function Dashboard({ go }) {
     Promise.all([
       ...tables.map((t) => supabase.from(t).select('*', { count: 'exact', head: true })),
       supabase.from('messages').select('*', { count: 'exact', head: true }).eq('is_read', false),
-    ]).then((r) => setN(Object.fromEntries([...tables, 'unread'].map((k, i) => [k, r[i].count ?? 0]))))
+      supabase.from('blogs').select('*', { count: 'exact', head: true }).eq('needs_review', true),
+    ]).then((r) => setN(Object.fromEntries([...tables, 'unread', 'review'].map((k, i) => [k, r[i].count ?? 0]))))
   }, [])
   const cards = [
     ['projects', 'Projects'], ['skills', 'Skills'], ['certifications', 'Certifications'],
     ['coding_profiles', 'Coding profiles'], ['blogs', 'Blog posts'], ['unread', 'Unread messages'],
+    ['review', 'Review needed'],
   ]
   return (
     <>
+      {n.review > 0 && (
+        <button type="button" className="card field-warn review-banner" onClick={() => go('blogs')}>
+          <b>{n.review} blog post{n.review === 1 ? '' : 's'} need review.</b>
+          <span>Auto Blog se bane drafts / unchecked facts dekhne ke liye click karo.</span>
+        </button>
+      )}
       <div className="stats">
         {cards.map(([k, l]) => (
-          <button key={k} className="stat" onClick={() => go(k === 'unread' ? 'messages' : k)}>
+          <button key={k} className="stat" onClick={() => go(k === 'unread' ? 'messages' : k === 'review' ? 'blogs' : k)}>
             <b>{n[k] ?? '–'}</b><span>{l}</span>
           </button>
         ))}
@@ -430,6 +439,7 @@ export default function Admin() {
   if (page === 'dashboard') body = <Dashboard go={go} />
   else if (page === 'settings') body = <Settings toast={toast} />
   else if (page === 'blogs') body = <Blogs toast={toast} />
+  else if (page === 'autoblog') body = <AutoBlog toast={toast} />
   else if (page === 'messages') body = <Messages toast={toast} />
   else if (page === 'media') body = <Media toast={toast} />
   else body = <Crud key={page} cfg={SECTIONS[page]} toast={toast} />
@@ -448,7 +458,7 @@ export default function Admin() {
           <button className="burger" onClick={() => setOpen(true)} aria-label="Menu" aria-controls="admin-nav" aria-expanded={open}>☰</button>
           <h2>{label}</h2>
         </header>
-        <section className={page === 'blogs' ? 'wide' : ''}>{body}</section>
+        <section className={page === 'blogs' || page === 'autoblog' ? 'wide' : ''}>{body}</section>
       </main>
       {toastObj && <div className={'toast' + (toastObj.bad ? ' bad' : '')} role="status" aria-live="polite">{toastObj.msg}</div>}
     </div>

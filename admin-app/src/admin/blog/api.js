@@ -38,6 +38,22 @@ export async function callAgent(payload) {
   return data
 }
 
+export async function callAutoBlog(payload = { trigger: 'manual' }) {
+  const { data, error } = await supabase.functions.invoke('auto-blog', { body: payload })
+
+  if (error) {
+    const body = await readErrorBody(error)
+    throw new AgentError(
+      body?.error || error.message || 'Auto Blog request failed',
+      body?.code || '',
+      Number(error?.context?.status || 0),
+    )
+  }
+  if (data?.error) throw new AgentError(data.error, data.code || '', 0)
+  if (!data) throw new AgentError('Auto Blog se khaali response aaya.', 'EMPTY_RESPONSE')
+  return data
+}
+
 export function agentErrorHelp(error) {
   const message = typeof error === 'string' ? error : error?.message || ''
   const code = typeof error === 'string' ? '' : error?.code || ''
@@ -69,6 +85,18 @@ export function agentErrorHelp(error) {
   }
   if (code === 'UNKNOWN_ACTION' || code === 'UNKNOWN_FIELD') {
     return 'Admin panel purana build ho sakta hai. Page refresh karo; phir bhi error aaye to admin rebuild karo.'
+  }
+  if (code === 'AUTO_BLOG_SCHEMA_MISSING' || code === 'AUTO_BLOG_SETTINGS_MISSING' || code === 'AUTO_BLOG_CONFIG_MISSING') {
+    return 'Auto Blog tables missing hain. Supabase SQL Editor me `supabase/auto-blog-schema.sql` run karo.'
+  }
+  if (code === 'BAD_CRON_SECRET') {
+    return 'Cron secret match nahi hua. `supabase/auto-blog-schema.sql` dobara run karo (ya auto_blog_config check karo).'
+  }
+  if (code === 'KEYWORD_ALREADY_USED') {
+    return message
+  }
+  if (code === 'AUTO_BLOG_FAILED') {
+    return `Auto Blog run fail hua: ${message}`
   }
   if (/not found|404/i.test(message) || status === 404) {
     return 'blog-agent Edge Function deploy nahi hai. Terminal mein `supabase functions deploy blog-agent` chalao.'

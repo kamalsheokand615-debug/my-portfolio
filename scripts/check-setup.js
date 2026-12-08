@@ -60,6 +60,19 @@ async function checkTable(name) {
   return false
 }
 
+// Admin-only tables: anon gets 401/403 (or 200 with zero rows) when the table
+// exists and RLS is protecting it. A missing table is a 404 from PostgREST.
+async function checkProtectedTable(name) {
+  const result = await request(`/rest/v1/${name}?select=*&limit=1`)
+  if (result.status === 200 || result.status === 401 || result.status === 403) {
+    pass(`table public.${name} (admin-only)`)
+    return true
+  }
+  const message = result.body?.message || result.text.slice(0, 120)
+  fail(`table public.${name}`, message)
+  return false
+}
+
 async function main() {
   console.log(`Supabase setup check — ${url}\n`)
 
@@ -76,6 +89,16 @@ async function main() {
   const categories = await request('/rest/v1/categories?select=*&limit=1')
   if (categories.status === 200) pass('table public.categories (blog-schema.sql)')
   else fail('table public.categories (blog-schema.sql)', categories.body?.message || categories.text.slice(0, 120))
+
+  const autoTables = ['auto_blog_settings', 'blog_topics', 'auto_blog_runs']
+  const autoTableResults = await Promise.all(autoTables.map((name) => checkProtectedTable(name)))
+  const autoTablesOk = autoTableResults.every(Boolean)
+
+  if (tablesOk.blogs) {
+    const result = await request('/rest/v1/blogs?select=id,auto_generated,needs_review,review_notes&limit=1')
+    if (result.status === 200) pass('blogs auto/review columns (auto-blog-schema.sql)')
+    else fail('blogs auto/review columns (auto-blog-schema.sql)', result.body?.message || result.text.slice(0, 120))
+  }
 
   if (tablesOk.site_settings) {
     const result = await request('/rest/v1/site_settings?select=id&id=eq.1&limit=1')
@@ -113,6 +136,25 @@ async function main() {
     pass('Edge Function blog-agent', `deployed (HTTP ${fn.status})`)
   }
 
+  const autoFn = await request('/functions/v1/auto-blog', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  if (autoFn.status === 404) {
+    fail('Edge Function auto-blog', 'Deploy it: npx supabase functions deploy auto-blog')
+  } else if (autoFn.status === 401 || autoFn.status === 403) {
+    pass('Edge Function auto-blog', 'deployed (admin/cron auth required)')
+  } else if (autoFn.status === 500 && autoFn.body?.code === 'MISSING_SUPABASE_ENV') {
+    fail('Edge Function auto-blog', 'deployed but SUPABASE_SERVICE_ROLE_KEY is missing in Edge Function secrets')
+  } else {
+    pass('Edge Function auto-blog', `deployed (HTTP ${autoFn.status})`)
+  }
+
+  if (autoTablesOk && autoFn.status !== 404) {
+    pass('Auto Blog setup', 'Queue, settings, run log and function are ready')
+  }
+
   for (const result of results) {
     const mark = result.state === 'pass' ? '✓' : result.state === 'warn' ? '!' : '✗'
     console.log(`${mark} ${result.name}${result.detail ? ` — ${result.detail}` : ''}`)
@@ -122,7 +164,7 @@ async function main() {
   const warned = results.filter((result) => result.state === 'warn').length
   console.log(`\n${results.length - failed - warned} passed, ${failed} failed, ${warned} warning${warned === 1 ? '' : 's'}`)
   if (failed) {
-    console.log('Next: run supabase-setup.sql, then supabase/blog-schema.sql in the Supabase SQL Editor.')
+    console.log('Next: run supabase-setup.sql, supabase/blog-schema.sql, then supabase/auto-blog-schema.sql in the Supabase SQL Editor.')
     process.exitCode = 1
   }
 }

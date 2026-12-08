@@ -5,6 +5,8 @@
 
 export const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || ''
 export const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') || ''
+// Only used by the auto-blog scheduler (cron claims + writes). Never sent to the browser.
+export const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 
 export const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY') || ''
 export const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'

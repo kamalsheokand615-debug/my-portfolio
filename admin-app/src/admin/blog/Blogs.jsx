@@ -13,6 +13,7 @@ const FILTERS = [
   ['draft', 'Draft'],
   ['scheduled', 'Scheduled'],
   ['published', 'Published'],
+  ['review', 'Review needed'],
 ]
 
 function statusLabel(status) {
@@ -63,16 +64,18 @@ export default function Blogs({ toast }) {
   }, [load, loadCategories])
 
   const counts = useMemo(() => {
-    const base = { all: rows?.length || 0, draft: 0, scheduled: 0, published: 0, noindex: 0 }
+    const base = { all: rows?.length || 0, draft: 0, scheduled: 0, published: 0, noindex: 0, review: 0 }
     for (const row of rows || []) {
       if (base[row.status] !== undefined) base[row.status] += 1
       if (row.noindex) base.noindex += 1
+      if (row.needs_review) base.review += 1
     }
     return base
   }, [rows])
 
   const shown = (rows || []).filter((row) => {
-    if (filter !== 'all' && row.status !== filter) return false
+    if (filter === 'review' && !row.needs_review) return false
+    if (filter !== 'all' && filter !== 'review' && row.status !== filter) return false
     const needle = q.toLowerCase().trim()
     if (!needle) return true
     return `${row.title || ''} ${row.focus_keyword || ''} ${row.category || ''} ${row.excerpt || ''}`
@@ -251,7 +254,7 @@ export default function Blogs({ toast }) {
 
       {rows === null ? <p>Loading…</p> : !err && shown.length === 0 ? (
         <div className="card empty">
-          <p>{rows.length === 0 ? 'No blog posts yet. Create the first one — the AI agent can draft it, but you review and publish.' : `No posts match ${filter === 'all' ? '' : `${statusLabel(filter)} `}“${q}”.`}</p>
+          <p>{rows.length === 0 ? 'No blog posts yet. Create the first one — the AI agent can draft it, but you review and publish.' : `No posts match ${filter === 'all' ? '' : `${filter === 'review' ? 'Review needed' : statusLabel(filter)} `}“${q}”.`}</p>
           {rows.length === 0 && <button type="button" className="btn" onClick={startNew}>+ New blog post</button>}
         </div>
       ) : !err && (
@@ -273,6 +276,8 @@ export default function Blogs({ toast }) {
                   <div className="blog-row-title">
                     <b>{row.title || 'Untitled post'}</b>
                     <span className={`status-pill status-${row.status || 'draft'}`}>{statusLabel(row.status)}</span>
+                    {row.auto_generated && <span className="status-pill status-auto">auto</span>}
+                    {row.needs_review && <span className="status-pill status-review">Review needed</span>}
                     {row.noindex && <span className="status-pill status-noindex">noindex</span>}
                   </div>
                   <div className="blog-row-meta">

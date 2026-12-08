@@ -5,3 +5,8 @@ verify_jwt = true
 
 [functions.blog-agent]
 verify_jwt = true
+
+# auto-blog checks its own auth: admin JWT or the x-cron-secret header.
+# The gateway JWT check must be off so pg_net cron calls can reach it.
+[functions.auto-blog]
+verify_jwt = false

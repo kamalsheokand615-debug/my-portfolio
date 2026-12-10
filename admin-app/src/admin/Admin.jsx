@@ -1,5 +1,9 @@
 import React, { useEffect, useState, useCallback, useId } from 'react'
-import { supabase } from '../lib/supabase'
+import {
+  supabase,
+  supabaseMissing,
+  supabaseMissingMessage,
+} from '../lib/supabase'
 import Blogs from './blog/Blogs'
 import AutoBlog from './blog/AutoBlog'
 import './admin.css'
@@ -132,7 +136,9 @@ function Login() {
   const go = async (e) => {
     e.preventDefault()
     setBusy(true); setErr('')
-    const { error } = await supabase.auth.signInWithPassword({ email, password: pw })
+    const { error } = await supabase.auth.signInWithPassword({ email, password: pw }, {
+      redirectTo: window.location.origin,
+    })
     if (error) setErr(error.message)
     setBusy(false)
   }
@@ -426,10 +432,23 @@ export default function Admin() {
   const [open, setOpen] = useState(false)
   const [toastObj, toast] = useToast()
   useEffect(() => {
+    if (supabaseMissing) return
     supabase.auth.getSession().then(({ data }) => setSession(data.session))
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
     return () => data.subscription.unsubscribe()
   }, [])
+  if (supabaseMissing) {
+    return (
+      <div className="card empty" style={{ padding: 24, maxWidth: 560, margin: '40px auto' }}>
+        <b>Supabase settings nahi hain.</b>
+        <p>{supabaseMissingMessage}</p>
+        <p>
+          Vercel project Settings → Environment Variables mein dono variables (VITE_SUPABASE_URL aur
+          VITE_SUPABASE_ANON_KEY) add karo, phir Redeploy dabao. Koi key code mein hardcode nahi hai.
+        </p>
+      </div>
+    )
+  }
   if (session === undefined) return null
   if (!session) return <Login />
 

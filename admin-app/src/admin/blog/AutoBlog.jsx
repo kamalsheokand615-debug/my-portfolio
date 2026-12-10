@@ -173,6 +173,10 @@ export default function AutoBlog({ toast }) {
 
   const runNow = async (retryTopic = null) => {
     if (busy) return
+    if (!(topics || []).length) {
+      toast('Pehle kam se kam ek topic add karo (keyword aur 3-5 experience notes).', true)
+      return
+    }
     setBusy('run')
     try {
       if (retryTopic) {
@@ -184,7 +188,11 @@ export default function AutoBlog({ toast }) {
       }
       const data = await callAutoBlog({ trigger: 'manual' })
       if (data.result === 'skipped') {
-        toast(data.message || `Run skipped: ${data.reason}`, true)
+        if (data.reason === 'no-topics') {
+          toast('Pehle kam se kam ek topic add karo (keyword aur 3-5 experience notes).', true)
+        } else {
+          toast(data.message || `Run skipped: ${data.reason}`, true)
+        }
       } else if (data.status === 'published') {
         toast(`Blog auto-publish ho gaya: ${data.slug}`)
       } else {

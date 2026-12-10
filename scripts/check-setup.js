@@ -52,11 +52,11 @@ const warn = (name, detail = '') => results.push({ state: 'warn', name, detail }
 async function checkTable(name) {
   const result = await request(`/rest/v1/${name}?select=*&limit=1`)
   if (result.status === 200) {
-    pass(`table public.${name}`)
+    pass(`table public.${name}`, 'maujood hai')
     return true
   }
   const message = result.body?.message || result.text.slice(0, 120)
-  fail(`table public.${name}`, message)
+  fail(`table public.${name}`, `nahi mila: ${message}`)
   return false
 }
 
@@ -65,11 +65,11 @@ async function checkTable(name) {
 async function checkProtectedTable(name) {
   const result = await request(`/rest/v1/${name}?select=*&limit=1`)
   if (result.status === 200 || result.status === 401 || result.status === 403) {
-    pass(`table public.${name} (admin-only)`)
+    pass(`table public.${name} (admin-only)`, 'maujood hai')
     return true
   }
   const message = result.body?.message || result.text.slice(0, 120)
-  fail(`table public.${name}`, message)
+  fail(`table public.${name}`, `nahi mila: ${message}`)
   return false
 }
 
@@ -82,13 +82,13 @@ async function main() {
 
   if (tablesOk.blogs) {
     const result = await request('/rest/v1/blogs?select=id,status&limit=1')
-    if (result.status === 200) pass('blogs.status column (blog-schema.sql)')
-    else fail('blogs.status column (blog-schema.sql)', result.body?.message || result.text.slice(0, 120))
+    if (result.status === 200) pass('blogs.status column', 'maujood hai')
+    else fail('blogs.status column', `nahi mila: ${result.body?.message || result.text.slice(0, 120)}`)
   }
 
   const categories = await request('/rest/v1/categories?select=*&limit=1')
-  if (categories.status === 200) pass('table public.categories (blog-schema.sql)')
-  else fail('table public.categories (blog-schema.sql)', categories.body?.message || categories.text.slice(0, 120))
+  if (categories.status === 200) pass('table public.categories', 'maujood hai')
+  else fail('table public.categories', `nahi mila: ${categories.body?.message || categories.text.slice(0, 120)}`)
 
   const autoTables = ['auto_blog_settings', 'blog_topics', 'auto_blog_runs']
   const autoTableResults = await Promise.all(autoTables.map((name) => checkProtectedTable(name)))
@@ -96,22 +96,22 @@ async function main() {
 
   if (tablesOk.blogs) {
     const result = await request('/rest/v1/blogs?select=id,auto_generated,needs_review,review_notes&limit=1')
-    if (result.status === 200) pass('blogs auto/review columns (auto-blog-schema.sql)')
-    else fail('blogs auto/review columns (auto-blog-schema.sql)', result.body?.message || result.text.slice(0, 120))
+    if (result.status === 200) pass('blogs auto/review columns', 'maujood hain')
+    else fail('blogs auto/review columns', `nahi mila: ${result.body?.message || result.text.slice(0, 120)}`)
   }
 
   if (tablesOk.site_settings) {
     const result = await request('/rest/v1/site_settings?select=id&id=eq.1&limit=1')
-    if (result.status === 200 && Array.isArray(result.body) && result.body.length) pass('site_settings row id=1')
-    else warn('site_settings row id=1', 'Run supabase-setup.sql to seed it.')
+    if (result.status === 200 && Array.isArray(result.body) && result.body.length) pass('site_settings row id=1', 'seed ho chuka hai')
+    else warn('site_settings row id=1', 'nahi hai — Supabase SQL Editor mein supabase-setup.sql run karo.')
   }
 
   if (tablesOk.certifications) {
     const result = await request('/rest/v1/certifications?select=id&limit=1')
     if (result.status === 200 && Array.isArray(result.body) && result.body.length === 0) {
-      warn('certifications is empty', 'Hardcoded cards stay visible. Run supabase/certifications-seed.sql or use Admin → Certifications → Add 3 fallback certificates.')
+      warn('certifications khaali hai', 'Hardcoded cards rahenge. Supabase/certifications-seed.sql run karo ya Admin → Certifications → Add 3 fallback certificates.')
     } else if (result.status === 200) {
-      pass('certifications has rows')
+      pass('certifications', 'rows maujood hain')
     }
   }
 
@@ -120,8 +120,21 @@ async function main() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prefix: '', limit: 1 }),
   })
-  if (media.status === 200) pass('storage bucket "media"')
-  else fail('storage bucket "media"', media.body?.message || media.text.slice(0, 120))
+  if (media.status === 200) pass('storage bucket "media"', 'maujood hai')
+  else fail('storage bucket "media"', `nahi mila: ${media.body?.message || media.text.slice(0, 120)}`)
+
+  // pg_cron aur pg_net: PostgREST system catalogs (pg_catalog) ko expose nahi karta,
+  // isliye REST se best-effort check hai. Pakka status Supabase Dashboard → Database → Extensions se dekho.
+  const ext = await request('/rest/v1/pg_extension?select=extname')
+  if (ext.status === 200 && Array.isArray(ext.body)) {
+    const names = ext.body.map((row) => row.extname)
+    const hasCron = names.includes('pg_cron')
+    const hasNet = names.includes('pg_net')
+    if (hasCron && hasNet) pass('pg_cron + pg_net extensions', 'enable hain')
+    else fail('pg_cron + pg_net extensions', `sab enable nahi hain. Mile: ${names.join(', ') || 'kuch nahi'}. Dashboard → Database → Extensions mein enable karo.`)
+  } else {
+    warn('pg_cron + pg_net extensions', 'REST se verify nahi ho saka. Supabase Dashboard → Database → Extensions mein confirm karo ki dono on hain.')
+  }
 
   const fn = await request('/functions/v1/blog-agent', {
     method: 'POST',
@@ -129,9 +142,9 @@ async function main() {
     body: '{}',
   })
   if (fn.status === 404) {
-    fail('Edge Function blog-agent', 'Deploy it: npx supabase functions deploy blog-agent')
+    fail('Edge Function blog-agent', 'deploy nahi hai — `npx supabase functions deploy blog-agent` chalao')
   } else if (fn.status === 401 || fn.status === 403) {
-    pass('Edge Function blog-agent', 'deployed (JWT + admin required)')
+    pass('Edge Function blog-agent', 'deployed (admin + JWT auth laga hai)')
   } else {
     pass('Edge Function blog-agent', `deployed (HTTP ${fn.status})`)
   }
@@ -142,34 +155,35 @@ async function main() {
     body: '{}',
   })
   if (autoFn.status === 404) {
-    fail('Edge Function auto-blog', 'Deploy it: npx supabase functions deploy auto-blog')
+    fail('Edge Function auto-blog', 'deploy nahi hai — `npx supabase functions deploy auto-blog` chalao')
   } else if (autoFn.status === 401 || autoFn.status === 403) {
-    pass('Edge Function auto-blog', 'deployed (admin/cron auth required)')
+    pass('Edge Function auto-blog', 'deployed (admin/cron auth laga hai)')
   } else if (autoFn.status === 500 && autoFn.body?.code === 'MISSING_SUPABASE_ENV') {
-    fail('Edge Function auto-blog', 'deployed but SUPABASE_SERVICE_ROLE_KEY is missing in Edge Function secrets')
+    fail('Edge Function auto-blog', 'deployed lekin SUPABASE_SERVICE_ROLE_KEY Edge Function secrets mein missing hai')
   } else {
     pass('Edge Function auto-blog', `deployed (HTTP ${autoFn.status})`)
   }
 
   if (autoTablesOk && autoFn.status !== 404) {
-    pass('Auto Blog setup', 'Queue, settings, run log and function are ready')
+    pass('Auto Blog setup', 'queue, settings, run log aur function taiyaar hain')
   }
 
   for (const result of results) {
     const mark = result.state === 'pass' ? '✓' : result.state === 'warn' ? '!' : '✗'
-    console.log(`${mark} ${result.name}${result.detail ? ` — ${result.detail}` : ''}`)
+    const label = result.state === 'pass' ? 'theek hai' : result.state === 'warn' ? 'dhyan dein' : 'kami hai'
+    console.log(`${mark} ${result.name} — ${label}${result.detail ? ` (${result.detail})` : ''}`)
   }
 
   const failed = results.filter((result) => result.state === 'fail').length
   const warned = results.filter((result) => result.state === 'warn').length
-  console.log(`\n${results.length - failed - warned} passed, ${failed} failed, ${warned} warning${warned === 1 ? '' : 's'}`)
+  console.log(`\n${results.length - failed - warned} theek, ${failed} fail, ${warned} dhyan dein${warned === 1 ? '' : ''}`)
   if (failed) {
-    console.log('Next: run supabase-setup.sql, supabase/blog-schema.sql, then supabase/auto-blog-schema.sql in the Supabase SQL Editor.')
+    console.log('Agla kadam: Supabase SQL Editor mein supabase-setup.sql, supabase/blog-schema.sql aur supabase/auto-blog-schema.sql run karo.')
     process.exitCode = 1
   }
 }
 
 main().catch((error) => {
-  console.error('Setup check failed:', error.message)
+  console.error('Setup check fail hua:', error.message)
   process.exitCode = 1
 })

@@ -253,6 +253,12 @@ VITE_PORTFOLIO_URL=https://your-portfolio-domain/
 VITE_SITE_URL=https://kamal-sheokand-92.vercel.app
 ```
 
+Agar Ye environment variables Vercel mein missing hain to admin panel crash nahi karta, balki ye saaf message dikhata hai:
+
+> Supabase settings (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) Vercel mein set nahi hain
+
+Dono variables add karne ke baad **Redeploy** dabao.
+
 For the **root** Vercel project (the one serving `/blog` and `/sitemap.xml`), the server renderer has safe defaults for `https://zmzaagojbcdzrpmakddf.supabase.co` and the live site. Add these as runtime Environment Variables only if you move to another Supabase project or domain:
 
 ```

@@ -22,36 +22,98 @@ async function readErrorBody(error) {
   return null
 }
 
-export async function callAgent(payload) {
-  const { data, error } = await supabase.functions.invoke('blog-agent', { body: payload })
+// Har Edge Function call se pehle FRESH token lo (kabhi cached/purana token use na karo).
+// Session na mile ya expire hone wala ho to refreshSession() se ek baar retry karo.
+async function freshAccessToken() {
+  const { data } = await supabase.auth.getSession()
+  let session = data.session
+  const token = session?.access_token
+  const expiresAt = session?.expires_at
+  const stale = !token || (expiresAt && Date.now() >= (Number(expiresAt) - 60) * 1000)
+  if (stale) {
+    const { data: refreshed, error } = await supabase.auth.refreshSession()
+    if (!error && refreshed.session) session = refreshed.session
+  }
+  return session?.access_token || null
+}
 
-  if (error) {
-    const body = await readErrorBody(error)
+// Common helper: blog-agent aur auto-blog dono isse call karein.
+// Headers: Authorization: Bearer <access_token> + apikey.
+export async function callEdgeFunction(functionName, payload = {}) {
+  const url = import.meta.env.VITE_SUPABASE_URL
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+  if (!url || !anonKey) {
     throw new AgentError(
-      body?.error || error.message || 'AI request failed',
-      body?.code || '',
-      Number(error?.context?.status || 0),
+      'Supabase settings (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) Vercel mein set nahi hain.',
+      'MISSING_SUPABASE_ENV',
+      0,
     )
   }
-  if (data?.error) throw new AgentError(data.error, data.code || '', 0)
-  if (!data) throw new AgentError('AI se khaali response aaya. Dobara try karo.', 'EMPTY_RESPONSE')
-  return data
+
+  const token = await freshAccessToken()
+  if (!token) {
+    throw new AgentError(
+      'Sign in ka token nahi mila. Pehle admin account se sign in karo.',
+      'TOKEN_MISSING',
+      401,
+    )
+  }
+
+  let response
+  try {
+    response = await fetch(`${url.replace(/\/+$/, '')}/functions/v1/${functionName}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: anonKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+  } catch (error) {
+    throw new AgentError(
+      'Network error: Edge Function tak pahuch nahi hua. Internet connection check karke Retry dabao.',
+      'NETWORK_ERROR',
+      0,
+    )
+  }
+
+  let body = null
+  try {
+    body = await response.json()
+  } catch {
+    // Body optional ho sakti hai.
+  }
+
+  if (!response.ok) {
+    const code = body?.code || ''
+    const status = response.status
+    let message
+    if (status === 401) {
+      if (code === 'TOKEN_MISSING') message = 'Token missing. Pehle admin se sign in karo.'
+      else if (code === 'TOKEN_EXPIRED' || code === 'NOT_SIGNED_IN')
+        message = 'Session expire ho gaya. Page refresh karke dobara sign in karo.'
+      else message = 'Session expire ho gaya. Dobara sign in karo.'
+    } else if (status === 403) {
+      message = body?.error || 'Sirf admin account ye action kar sakta hai.'
+    } else {
+      message = body?.error || `Edge Function error (HTTP ${status})`
+    }
+    throw new AgentError(message, code || (status === 403 ? 'NOT_ADMIN' : 'FUNCTION_ERROR'), status)
+  }
+
+  if (body?.error) throw new AgentError(body.error, body.code || '', 0)
+  if (!body) throw new AgentError(`${functionName} se khaali response aaya. Dobara try karo.`, 'EMPTY_RESPONSE', 0)
+  return body
+}
+
+export async function callAgent(payload) {
+  return callEdgeFunction('blog-agent', payload)
 }
 
 export async function callAutoBlog(payload = { trigger: 'manual' }) {
-  const { data, error } = await supabase.functions.invoke('auto-blog', { body: payload })
-
-  if (error) {
-    const body = await readErrorBody(error)
-    throw new AgentError(
-      body?.error || error.message || 'Auto Blog request failed',
-      body?.code || '',
-      Number(error?.context?.status || 0),
-    )
-  }
-  if (data?.error) throw new AgentError(data.error, data.code || '', 0)
-  if (!data) throw new AgentError('Auto Blog se khaali response aaya.', 'EMPTY_RESPONSE')
-  return data
+  return callEdgeFunction('auto-blog', payload)
 }
 
 export function agentErrorHelp(error) {
@@ -59,6 +121,15 @@ export function agentErrorHelp(error) {
   const code = typeof error === 'string' ? '' : error?.code || ''
   const status = typeof error === 'string' ? 0 : error?.status || 0
 
+  if (code === 'MISSING_SUPABASE_ENV') {
+    return message
+  }
+  if (code === 'TOKEN_MISSING') {
+    return 'Token missing. Pehle admin account se sign in karo.'
+  }
+  if (code === 'TOKEN_EXPIRED' || code === 'NOT_SIGNED_IN') {
+    return 'Session expire ho gaya. Page refresh karke dobara sign in karo.'
+  }
   if (code === 'MISSING_GROQ_KEY') {
     return 'GROQ_API_KEY Supabase secret mein set nahi hai. Dashboard → Edge Functions → Secrets mein add karo.'
   }
@@ -72,10 +143,7 @@ export function agentErrorHelp(error) {
     return 'AI ka jawab valid JSON nahi tha. Ek baar Retry karo.'
   }
   if (code === 'NOT_ADMIN' || status === 403) {
-    return 'Sirf admin account AI use kar sakta hai. Admin email se sign in karo.'
-  }
-  if (code === 'NOT_SIGNED_IN' || status === 401) {
-    return 'Session expire ho gaya. Page refresh karke dobara sign in karo.'
+    return 'Sirf admin account Auto Blog chala sakta hai. Admin email se sign in karo.'
   }
   if (code === 'MISSING_OUTLINE' || code === 'OUTLINE_NOT_APPROVED') {
     return 'Pehle outline generate karo, review karo aur Approve dabao. Uske baad full blog likho.'
@@ -97,6 +165,12 @@ export function agentErrorHelp(error) {
   }
   if (code === 'AUTO_BLOG_FAILED') {
     return `Auto Blog run fail hua: ${message}`
+  }
+  if (code === 'NETWORK_ERROR') {
+    return message
+  }
+  if (code === 'FUNCTION_ERROR') {
+    return `Server error: ${message}`
   }
   if (/not found|404/i.test(message) || status === 404) {
     return 'blog-agent Edge Function deploy nahi hai. Terminal mein `supabase functions deploy blog-agent` chalao.'

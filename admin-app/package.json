@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "build:admin": "vite build --mode admin",
-    "preview": "vite preview"
+    "lint": "for f in src/main.jsx src/admin/Admin.jsx src/admin/blog/*.jsx src/admin/blog/*.js src/lib/supabase.js; do node_modules/.bin/esbuild \"$f\" --log-level=error >/dev/null || exit 1; done",
+    "preview": "vite preview",
+    "typecheck": "npm run build"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.4",

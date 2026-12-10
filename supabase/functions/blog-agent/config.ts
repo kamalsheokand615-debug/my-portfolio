@@ -75,7 +75,7 @@ export function jsonResponse(req: Request, body: unknown, status = 200): Respons
 
 export function errorResponse(req: Request, error: unknown): Response {
   if (error instanceof AppError) {
-    return jsonResponse(req, { error: error.message, code: error.code }, error.status)
+    return jsonResponse(req, { error: error.message, code: error.code, reason: error.code }, error.status)
   }
   console.error('[blog-agent] unexpected', error)
   return jsonResponse(req, {

@@ -62,6 +62,7 @@ type Topic = {
   category: string
   status: string
   sort_order?: number
+  cover_image_url?: string
 }
 
 type RunRow = {
@@ -367,13 +368,14 @@ async function keywordAlreadyUsed(keyword: string): Promise<boolean> {
 
 function topicBlog(topic: Topic, settings: Settings): Record<string, unknown> {
   const language = ['English', 'Hindi', 'Hinglish'].includes(topic.language) ? topic.language : 'Hinglish'
+  const topicCover = clean((topic as Record<string, unknown>).cover_image_url as string, 500)
   return {
     focus_keyword: clean(topic.focus_keyword, 120),
     experience_notes: asArray(topic.experience_notes).map((note) => clean(note, 500)).filter(Boolean),
     target_reader: clean(topic.target_reader, 300),
     language,
     category: clean(topic.category, 120),
-    cover_image_url: resolveCover(settings),
+    cover_image_url: topicCover || resolveCover(settings),
     cover_image_alt: '',
   }
 }

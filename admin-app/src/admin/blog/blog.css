@@ -165,6 +165,24 @@ code{background:#eef2f2;padding:1px 5px;border-radius:5px;font-size:.92em}
 .run-row:first-child{border-top:0;padding-top:0}
 .run-row b{font-size:13px}
 .run-row small{flex-basis:100%}
+
+/* Always ON toggle badge */
+.always-on{position:relative;display:flex;align-items:center;justify-content:center}
+.always-on .always-badge{position:absolute;font-size:10px;font-weight:800;color:var(--accent);background:rgba(16,185,129,0.12);padding:2px 8px;border-radius:99px;white-space:nowrap;top:-8px;right:-8px;transform:translate(50%,-50%)}
+.always-on span{background:var(--accent);border-color:var(--accent)}
+
+/* Cover preview in topic form */
+.cover-preview{position:relative;display:inline-block;max-width:200px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#eef2f2;margin-bottom:8px}
+.cover-preview img{width:100%;height:auto;display:block;aspect-ratio:1200/630;object-fit:cover}
+.cover-preview button{position:absolute;top:6px;right:6px;z-index:1}
+
+/* Saved experience notes card */
+.saved-notes{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fbfcfc;margin-bottom:12px}
+.saved-notes-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.saved-notes-head h4{margin:0;font-size:14px}
+.saved-notes ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.saved-notes li{font-size:13px;line-height:1.5;padding:6px 8px;background:#fff;border:1px solid var(--line);border-radius:6px}
+.note-index{font-weight:700;color:var(--accent);margin-right:6px}
 @media(max-width:700px){
   .auto-toggles{grid-template-columns:1fr}
 }

@@ -5,6 +5,8 @@ import { clean, formatDateTime } from './checks'
 
 const LANGUAGES = ['English', 'Hindi', 'Hinglish']
 const FALLBACK_CATEGORIES = ['Web Development', 'AI', 'Video Editing', 'Digital Marketing']
+const MAX_UPLOAD = 2 * 1024 * 1024
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 const STATUS_LABEL = {
   queued: 'Queued',
@@ -38,12 +40,12 @@ function blankTopic(categories) {
     target_reader: '',
     language: 'Hinglish',
     category: categories[0]?.name || '',
+    cover_image_url: '',
   }
 }
 
 function nextRunLabel(settings, runs, topics) {
   if (!settings) return '—'
-  if (!settings.enabled) return 'Paused (Auto Blog OFF)'
   if (!(topics || []).some((topic) => topic.status === 'queued')) return 'No queued topics'
   const lastSuccess = (runs || []).find((run) => run.result === 'success')
   const interval = Number(settings.interval_days) || 7
@@ -77,6 +79,16 @@ function parseBulk(text) {
   return { rows, errors }
 }
 
+async function uploadCoverImage(file) {
+  if (!file) throw new Error('Choose an image first')
+  if (!ALLOWED_TYPES.includes(file.type)) throw new Error('Sirf JPG, PNG, WebP allowed hain.')
+  if (file.size > MAX_UPLOAD) throw new Error('Image 2MB se chhoti honi chahiye.')
+  const path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${file.name.replace(/[^\w.-]/g, '_')}`
+  const { error } = await supabase.storage.from('blog-images').upload(path, file)
+  if (error) throw error
+  return supabase.storage.from('blog-images').getPublicUrl(path).data.publicUrl
+}
+
 export default function AutoBlog({ toast }) {
   const [settings, setSettings] = useState(null)
   const [topics, setTopics] = useState(null)
@@ -89,6 +101,9 @@ export default function AutoBlog({ toast }) {
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulkText, setBulkText] = useState('')
   const [bulkError, setBulkError] = useState('')
+  const [coverUploadBusy, setCoverUploadBusy] = useState(false)
+  const [coverPreview, setCoverPreview] = useState(null)
+  const [editingNotes, setEditingNotes] = useState(null)
 
   const load = useCallback(async () => {
     const [settingsRes, topicsRes, runsRes, categoriesRes] = await Promise.all([
@@ -153,8 +168,8 @@ export default function AutoBlog({ toast }) {
     if (!settings) return
     setBusy('settings')
     const patch = {
-      enabled: !!settings.enabled,
-      auto_publish: !!settings.auto_publish,
+      enabled: true,
+      auto_publish: true,
       interval_days: Math.min(30, Math.max(1, Number(settings.interval_days) || 7)),
       monthly_limit: Math.min(31, Math.max(1, Number(settings.monthly_limit) || 4)),
       publish_time: settings.publish_time || '09:00',
@@ -167,7 +182,7 @@ export default function AutoBlog({ toast }) {
       return
     }
     setSettings((current) => ({ ...current, ...patch }))
-    toast(patch.enabled ? 'Auto Blog ON. pg_cron job settings ke hisaab se set ho gaya.' : 'Auto Blog OFF. Cron job pause ho gaya.')
+    toast('Settings saved. Auto Blog & Auto-publish hamesha ON rehenge.')
     load()
   }
 
@@ -207,11 +222,29 @@ export default function AutoBlog({ toast }) {
   }
 
   const startNew = () => setForm(blankTopic(categories))
-  const startEdit = (topic) => {
-    const notes = Array.isArray(topic.experience_notes)
+
+  const loadSavedNotes = async (topicId) => {
+    const { data, error } = await supabase
+      .from('auto_blog_notes')
+      .select('experience_notes')
+      .eq('topic_id', topicId)
+      .maybeSingle()
+    if (error) console.error('Failed to load saved notes:', error.message)
+    return data?.experience_notes || null
+  }
+
+  const startEdit = async (topic) => {
+    const savedNotes = await loadSavedNotes(topic.id)
+    const notes = savedNotes || (Array.isArray(topic.experience_notes)
       ? topic.experience_notes.map((note) => clean(note))
-      : []
-    setForm({ ...topic, experience_notes: notes.length >= 3 ? notes : [...notes, '', '', ''].slice(0, 3) })
+      : [])
+    setForm({
+      ...topic,
+      experience_notes: notes.length >= 3 ? notes : [...notes, '', '', ''].slice(0, 3),
+      cover_image_url: topic.cover_image_url || '',
+    })
+    setCoverPreview(topic.cover_image_url || null)
+    setEditingNotes(false)
   }
 
   const saveTopic = async () => {
@@ -228,22 +261,47 @@ export default function AutoBlog({ toast }) {
       target_reader: clean(form.target_reader),
       language: form.language,
       category: clean(form.category),
+      cover_image_url: clean(form.cover_image_url) || null,
     }
-    const request = form.id
-      ? supabase.from('blog_topics').update(body).eq('id', form.id)
-      : supabase.from('blog_topics').insert({
+    let topicId = form.id
+    let isNew = !topicId
+
+    if (topicId) {
+      const { error } = await supabase.from('blog_topics').update(body).eq('id', topicId)
+      if (error) {
+        setBusy('')
+        toast(error.message, true)
+        return
+      }
+    } else {
+      const { data, error } = await supabase.from('blog_topics').insert({
         ...body,
         status: 'queued',
         sort_order: Math.max(0, ...(topics || []).map((topic) => Number(topic.sort_order) || 0)) + 1,
-      })
-    const { error } = await request
-    setBusy('')
-    if (error) {
-      toast(error.message, true)
-      return
+      }).select('id').single()
+      if (error) {
+        setBusy('')
+        toast(error.message, true)
+        return
+      }
+      topicId = data.id
     }
+
+    // Save experience notes to auto_blog_notes table
+    const { error: notesError } = await supabase
+      .from('auto_blog_notes')
+      .upsert({
+        topic_id: topicId,
+        experience_notes: notes,
+      }, { onConflict: 'topic_id' })
+    if (notesError) {
+      console.error('Failed to save experience notes:', notesError.message)
+    }
+
+    setBusy('')
     toast(form.id ? 'Topic updated' : 'Topic queue me add ho gaya')
     setForm(null)
+    setCoverPreview(null)
     load()
   }
 
@@ -305,12 +363,42 @@ export default function AutoBlog({ toast }) {
     }))
   }
 
+  const handleCoverUpload = async (event) => {
+    const file = event.target.files[0]
+    if (!file) return
+    setCoverUploadBusy(true)
+    try {
+      const url = await uploadCoverImage(file)
+      setForm((current) => ({ ...current, cover_image_url: url }))
+      setCoverPreview(url)
+    } catch (error) {
+      toast(error.message, true)
+    } finally {
+      setCoverUploadBusy(false)
+      event.target.value = ''
+    }
+  }
+
+  const handleCoverUrlChange = (url) => {
+    setForm((current) => ({ ...current, cover_image_url: url }))
+    setCoverPreview(url || null)
+  }
+
+  const removeCover = () => {
+    setForm((current) => ({ ...current, cover_image_url: '' }))
+    setCoverPreview(null)
+  }
+
+  const toggleEditNotes = () => {
+    setEditingNotes((prev) => !prev)
+  }
+
   if (err) {
     return (
       <div className="card empty">
         <b>Auto Blog load nahi hua.</b>
         <p>{err}</p>
-        <p>Supabase SQL Editor me <code>supabase/auto-blog-schema.sql</code> run karo, phir reload karo.</p>
+        <p>Supabase SQL Editor me <code>supabase/auto-blog-enhancements.sql</code> run karo, phir reload karo.</p>
       </div>
     )
   }
@@ -322,7 +410,7 @@ export default function AutoBlog({ toast }) {
       <div className="card form auto-settings">
         <div className="section-title">
           <h3>Auto Blog Settings</h3>
-          <p>Queue se AI blog banega, draft review hoga aur (optional) auto-publish hoga. Default: OFF.</p>
+          <p>Queue se AI blog banega, draft review hoga aur auto-publish hoga. Auto Blog & Auto-publish hamesha ON rehte hain.</p>
         </div>
 
         <div className="auto-toggles">
@@ -331,38 +419,30 @@ export default function AutoBlog({ toast }) {
               <b>Auto Blog</b>
               <small>Cron queue se naya blog banayega.</small>
             </span>
-            <button
-              type="button"
-              className={'switch' + (settings.enabled ? ' on' : '')}
-              aria-pressed={!!settings.enabled}
-              aria-label="Enable Auto Blog"
-              onClick={() => setSettings((current) => ({ ...current, enabled: !current.enabled }))}
-            ><span /></button>
+            <span className="switch on always-on" aria-label="Auto Blog always ON" title="Always ON">
+              <span />
+              <span className="always-badge">Always ON</span>
+            </span>
           </label>
 
           <label className="auto-toggle">
             <span>
               <b>Auto-publish</b>
-              <small>OFF rakho to har blog draft banega aur review badge dikhega.</small>
+              <small>Blog auto-publish hoga jab saare conditions pass honge.</small>
             </span>
-            <button
-              type="button"
-              className={'switch' + (settings.auto_publish ? ' on' : '')}
-              aria-pressed={!!settings.auto_publish}
-              aria-label="Enable Auto-publish"
-              onClick={() => setSettings((current) => ({ ...current, auto_publish: !current.auto_publish }))}
-            ><span /></button>
+            <span className="switch on always-on" aria-label="Auto-publish always ON" title="Always ON">
+              <span />
+              <span className="always-badge">Always ON</span>
+            </span>
           </label>
         </div>
 
-        {settings.auto_publish && (
-          <div className="card field-warn auto-warning">
-            <b>Auto-publish warning:</b> Facts Checked checkbox automatic tick nahi hoga. Publish hone par bhi
-            “Facts checked nahi hain” warning review notes me dikhegi. Sirf tab publish hoga jab saare SEO checks
-            pass hon, content 800+ words ho, focus keyword sahi jagah ho, koi TODO/placeholder na ho aur
-            Facts-to-Check list 5 items se zyada na ho.
-          </div>
-        )}
+        <div className="card field-warn auto-warning">
+          <b>Auto-publish warning:</b> Facts Checked checkbox automatic tick nahi hoga. Publish hone par bhi
+          “Facts checked nahi hain” warning review notes me dikhegi. Sirf tab publish hoga jab saare SEO checks
+          pass hon, content 800+ words ho, focus keyword sahi jagah ho, koi TODO/placeholder na ho aur
+          Facts-to-Check list 5 items se zyada na ho.
+        </div>
 
         <div className="grid-2">
           <div className="field">
@@ -492,41 +572,87 @@ export default function AutoBlog({ toast }) {
           </div>
 
           <div className="field">
-            <div className="field-head">
-              <label>Experience notes (3–5, each 15+ characters)</label>
-              <span className={'counter ' + (form.experience_notes.filter((note) => clean(note)).length >= 3 ? 'good' : 'bad')}>
-                {form.experience_notes.filter((note) => clean(note)).length}/5
-              </span>
-            </div>
-            <div className="repeat-list">
-              {form.experience_notes.map((note, index) => (
-                <div className="repeat-row" key={`topic-note-${index}`}>
-                  <span className="repeat-index">{index + 1}</span>
-                  <textarea rows={2} value={note} onChange={(event) => setNote(index, event.target.value)} placeholder="What did you actually do, see or learn?" />
-                  <button
-                    type="button"
-                    className="btn ghost sm"
-                    onClick={() => setForm({ ...form, experience_notes: form.experience_notes.filter((_, noteIndex) => noteIndex !== index) })}
-                    disabled={form.experience_notes.length <= 3}
-                    aria-label={`Remove note ${index + 1}`}
-                  >×</button>
+            <label>Cover image</label>
+            <div className="imgfield">
+              {coverPreview && (
+                <div className="cover-preview">
+                  <img src={coverPreview} alt="Cover preview" />
+                  <button type="button" className="btn ghost sm" onClick={removeCover}>Remove</button>
                 </div>
-              ))}
+              )}
+              <input
+                placeholder="Image URL ya upload karo"
+                value={form.cover_image_url || ''}
+                onChange={(event) => handleCoverUrlChange(event.target.value)}
+              />
+              <label className="btn ghost">
+                {coverUploadBusy ? 'Uploading…' : 'Upload'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleCoverUpload} disabled={coverUploadBusy} />
+              </label>
+              <span className="field-help">JPG, PNG, WebP — max 2MB. Khaali chhodne par default cover use hoga.</span>
             </div>
-            <button
-              type="button"
-              className="btn ghost sm"
-              onClick={() => setForm({ ...form, experience_notes: [...form.experience_notes, ''] })}
-              disabled={form.experience_notes.length >= 5}
-            >+ Add note</button>
           </div>
 
-          <div className="actions">
-            <button type="button" className="btn" onClick={saveTopic} disabled={!!busy}>
-              {busy === 'topic' ? 'Saving…' : form.id ? 'Save topic' : 'Add to queue'}
-            </button>
-            <button type="button" className="btn ghost" onClick={() => setForm(null)}>Cancel</button>
-          </div>
+          {editingNotes ? (
+            <>
+              <div className="field">
+                <div className="field-head">
+                  <label>Experience notes (3–5, each 15+ characters)</label>
+                  <span className={'counter ' + (form.experience_notes.filter((note) => clean(note)).length >= 3 ? 'good' : 'bad')}>
+                    {form.experience_notes.filter((note) => clean(note)).length}/5
+                  </span>
+                </div>
+                <div className="repeat-list">
+                  {form.experience_notes.map((note, index) => (
+                    <div className="repeat-row" key={`topic-note-${index}`}>
+                      <span className="repeat-index">{index + 1}</span>
+                      <textarea rows={2} value={note} onChange={(event) => setNote(index, event.target.value)} placeholder="What did you actually do, see or learn?" />
+                      <button
+                        type="button"
+                        className="btn ghost sm"
+                        onClick={() => setForm({ ...form, experience_notes: form.experience_notes.filter((_, noteIndex) => noteIndex !== index) })}
+                        disabled={form.experience_notes.length <= 3}
+                        aria-label={`Remove note ${index + 1}`}
+                      >×</button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="btn ghost sm"
+                  onClick={() => setForm({ ...form, experience_notes: [...form.experience_notes, ''] })}
+                  disabled={form.experience_notes.length >= 5}
+                >+ Add note</button>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn" onClick={saveTopic} disabled={!!busy}>
+                  {busy === 'topic' ? 'Saving…' : form.id ? 'Save topic' : 'Add to queue'}
+                </button>
+                <button type="button" className="btn ghost" onClick={() => { setForm(null); setCoverPreview(null); setEditingNotes(false) }}>Cancel</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="card saved-notes">
+                <div className="saved-notes-head">
+                  <h4>Saved experience notes</h4>
+                  <button type="button" className="btn ghost sm" onClick={toggleEditNotes}>Edit notes</button>
+                </div>
+                <ul>
+                  {form.experience_notes.map((note, index) => (
+                    <li key={index}><span className="note-index">{index + 1}.</span> {clean(note)}</li>
+                  ))}
+                </ul>
+                <p className="field-help">Ye notes is topic ke saath permanently save hain.</p>
+              </div>
+              <div className="actions">
+                <button type="button" className="btn" onClick={saveTopic} disabled={!!busy}>
+                  {busy === 'topic' ? 'Saving…' : form.id ? 'Save topic' : 'Add to queue'}
+                </button>
+                <button type="button" className="btn ghost" onClick={() => { setForm(null); setCoverPreview(null); setEditingNotes(false) }}>Cancel</button>
+              </div>
+            </>
+          )}
         </div>
       )}
 

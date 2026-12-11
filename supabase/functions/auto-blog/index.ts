@@ -41,6 +41,8 @@ const IST = 'Asia/Kolkata'
 const MAX_FACTS_FOR_AUTOPUBLISH = 5
 const DAILY_SUCCESS_LIMIT = 1
 const MAX_ATTEMPTS = 2
+const STUCK_THRESHOLD_MINUTES = 10
+const MAX_RETRIES_PER_TOPIC = 3
 
 type Settings = {
   id: number
@@ -63,6 +65,7 @@ type Topic = {
   status: string
   sort_order?: number
   cover_image_url?: string
+  retry_count?: number
 }
 
 type RunRow = {
@@ -298,6 +301,29 @@ async function markTopicDone(topic: Topic, blogId: string): Promise<void> {
   if (error) console.error('[auto-blog] could not mark topic done', error.message)
 }
 
+async function releaseStuckTopics(): Promise<number> {
+  const { data, error } = await db()
+    .from('blog_topics')
+    .update({
+      status: 'queued',
+      error_message: `Auto-released from stuck processing (>${STUCK_THRESHOLD_MINUTES} min)`,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('status', 'processing')
+    .lt('updated_at', new Date(Date.now() - STUCK_THRESHOLD_MINUTES * 60 * 1000).toISOString())
+    .select('id')
+
+  if (error) {
+    console.error('[auto-blog] failed to release stuck topics', error.message)
+    return 0
+  }
+  const count = data?.length || 0
+  if (count > 0) {
+    console.log('[auto-blog] released stuck topics', { count, ids: data.map((d) => d.id) })
+  }
+  return count
+}
+
 async function writeRun(row: {
   startedAt: Date
   finishedAt: Date
@@ -411,7 +437,6 @@ async function generateDraft(
     title_options: titleOptions,
   }
 
-  // Outline auto-approved: the scheduler has no human in the loop.
   const full = await runAction(
     { action: 'write_full_blog', blog: draftBase, outline, outline_approved: true },
     published,
@@ -525,6 +550,9 @@ Deno.serve(async (req) => {
       throw new AppError(500, 'MISSING_SUPABASE_ENV', 'SUPABASE_URL ya SUPABASE_SERVICE_ROLE_KEY nahi mila.')
     }
 
+    // 1. Release any stuck topics from previous runs (>10 min in processing)
+    await releaseStuckTopics()
+
     trigger = await authorize(req)
     const settings = await getSettings()
 
@@ -605,14 +633,26 @@ Deno.serve(async (req) => {
 
     let draft: { blog: Record<string, unknown>; warnings: string[] } | null = null
     let lastError: unknown = null
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    let attempt = 1
+
+    // Process with retry logic - each attempt wrapped in try/catch
+    for (attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       try {
         draft = await generateDraft(topic, settings, published)
         break
       } catch (error) {
         lastError = error
         console.error('[auto-blog] generation attempt failed', { attempt, message: String(error) })
-        if (attempt < MAX_ATTEMPTS) await sleep(1500)
+        
+        // Check if we should retry
+        const isRetryable = error instanceof AppError && 
+          ['GROQ_RATE_LIMIT', 'RATE_LIMITED', 'AI_BAD_JSON', 'OUTLINE_FAILED', 'EMPTY_CONTENT', 'GROQ_UNAVAILABLE', 'GROQ_AUTH'].includes(error.code)
+        
+        if (attempt < MAX_ATTEMPTS && isRetryable) {
+          await sleep(2000 * attempt) // exponential backoff
+          continue
+        }
+        break
       }
     }
 
@@ -620,11 +660,28 @@ Deno.serve(async (req) => {
       const message = lastError instanceof AppError
         ? lastError.message
         : `Auto blog generate nahi hua: ${String(lastError)}`
-      await markTopicFailed(topic, message)
+      
+      // Increment retry_count on topic, mark failed if max retries reached
+      const retryCount = (topic.retry_count || 0) + 1
+      if (retryCount >= MAX_RETRIES_PER_TOPIC) {
+        await markTopicFailed(topic, `${message} (Max retries ${MAX_RETRIES_PER_TOPIC} reached)`)
+      } else {
+        const { error: updateError } = await db()
+          .from('blog_topics')
+          .update({
+            status: 'queued',
+            error_message: clean(message, 2000),
+            retry_count: retryCount,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', topic.id)
+        if (updateError) console.error('[auto-blog] failed to update retry_count', updateError.message)
+      }
+
       const finishedAt = new Date()
       await writeRun({
         startedAt, finishedAt, topic, result: 'failed', errorMessage: message,
-        details: { trigger, attempts: MAX_ATTEMPTS },
+        details: { trigger, attempts: attempt - 1, retry_count: retryCount },
       })
       return json(req, { ok: false, result: 'failed', error: message, code: 'AUTO_BLOG_FAILED' }, 500)
     }
@@ -719,7 +776,26 @@ Deno.serve(async (req) => {
     const message = error instanceof AppError
       ? error.message
       : `Auto blog unexpected error: ${String(error)}`
-    if (topic) await markTopicFailed(topic, message)
+    
+    // Always mark topic as failed (or re-queue with retry) on ANY error
+    if (topic) {
+      const retryCount = (topic.retry_count || 0) + 1
+      if (retryCount >= MAX_RETRIES_PER_TOPIC) {
+        await markTopicFailed(topic, message)
+      } else {
+        const { error: updateError } = await db()
+          .from('blog_topics')
+          .update({
+            status: 'queued',
+            error_message: clean(message, 2000),
+            retry_count: retryCount,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', topic.id)
+        if (updateError) console.error('[auto-blog] failed to update retry_count in catch', updateError.message)
+      }
+    }
+    
     await writeRun({
       startedAt,
       finishedAt,

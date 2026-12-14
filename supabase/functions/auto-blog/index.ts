@@ -681,7 +681,7 @@ Deno.serve(async (req) => {
       const finishedAt = new Date()
       await writeRun({
         startedAt, finishedAt, topic, result: 'failed', errorMessage: message,
-        details: { trigger, attempts: attempt - 1, retry_count: retryCount },
+        details: { trigger, attempts: attempt, retry_count: retryCount },
       })
       return json(req, { ok: false, result: 'failed', error: message, code: 'AUTO_BLOG_FAILED' }, 500)
     }

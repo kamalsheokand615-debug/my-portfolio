@@ -21,7 +21,7 @@ module.exports = async function handler(req, res) {
 
     res.statusCode = 200
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=600')
+    res.setHeader('Cache-Control', 'no-store')
     res.end(html)
   } catch (error) {
     console.error('[blog] list failed', error)

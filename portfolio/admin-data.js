@@ -237,9 +237,11 @@ async function init() {
   renderProjects(projects)
   renderCerts(certs)
   renderProfiles(profiles)
-  const liveBlogs = blogs === null
-    ? await get('blogs', 'select=*&published=eq.true&order=created_at.desc')
-    : blogs
+  let liveBlogs = blogs
+  if (!Array.isArray(liveBlogs) || liveBlogs.length === 0) {
+    // The status filter matched nothing; fall back to a plain select.
+    liveBlogs = await get('blogs', 'select=*&order=published_at.desc.nullslast')
+  }
   renderBlogs(liveBlogs)
 }
 

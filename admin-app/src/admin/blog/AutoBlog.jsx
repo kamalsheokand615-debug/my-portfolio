@@ -97,6 +97,7 @@ export default function AutoBlog({ toast }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState('')
   const [form, setForm] = useState(null)
+  const [requeueAfterSave, setRequeueAfterSave] = useState(false)
   const [q, setQ] = useState('')
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulkText, setBulkText] = useState('')
@@ -221,7 +222,10 @@ export default function AutoBlog({ toast }) {
     }
   }
 
-  const startNew = () => setForm(blankTopic(categories))
+  const startNew = () => {
+    setForm(blankTopic(categories))
+    setRequeueAfterSave(false)
+  }
 
   const loadSavedNotes = async (topicId) => {
     const { data, error } = await supabase
@@ -244,7 +248,8 @@ export default function AutoBlog({ toast }) {
       cover_image_url: topic.cover_image_url || '',
     })
     setCoverPreview(topic.cover_image_url || null)
-    setEditingNotes(false)
+    setEditingNotes(true)
+    setRequeueAfterSave(topic.status === 'done' || topic.status === 'failed')
   }
 
   const saveTopic = async () => {
@@ -264,7 +269,6 @@ export default function AutoBlog({ toast }) {
       cover_image_url: clean(form.cover_image_url) || null,
     }
     let topicId = form.id
-    let isNew = !topicId
 
     if (topicId) {
       const { error } = await supabase.from('blog_topics').update(body).eq('id', topicId)
@@ -272,6 +276,13 @@ export default function AutoBlog({ toast }) {
         setBusy('')
         toast(error.message, true)
         return
+      }
+      if (requeueAfterSave) {
+        const { error: requeueError } = await supabase.from('blog_topics').update({
+          status: 'queued',
+          error_message: null,
+        }).eq('id', topicId)
+        if (requeueError) toast(requeueError.message, true)
       }
     } else {
       const { data, error } = await supabase.from('blog_topics').insert({
@@ -299,7 +310,10 @@ export default function AutoBlog({ toast }) {
     }
 
     setBusy('')
-    toast(form.id ? 'Topic updated' : 'Topic queue me add ho gaya')
+    const savedMsg = form.id
+      ? (requeueAfterSave ? 'Topic save kar ke queue me daal diya.' : 'Topic updated')
+      : 'Topic queue me add ho gaya'
+    toast(savedMsg)
     setForm(null)
     setCoverPreview(null)
     load()
@@ -592,6 +606,20 @@ export default function AutoBlog({ toast }) {
               <span className="field-help">JPG, PNG, WebP — max 2MB. Khaali chhodne par default cover use hoga.</span>
             </div>
           </div>
+
+          {form.id && (form.status === 'done' || form.status === 'failed') && (
+            <div className="field">
+              <label className="btn ghost" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={requeueAfterSave}
+                  onChange={(event) => setRequeueAfterSave(event.target.checked)}
+                />
+                <span>Save ke baad topic ko phir se queue me daalo (Requeue)</span>
+              </label>
+              <span className="field-help">Done ya Failed topic ko dobara process karne ke liye status 'queued' kar doonga.</span>
+            </div>
+          )}
 
           {editingNotes ? (
             <>

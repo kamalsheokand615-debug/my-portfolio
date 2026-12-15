@@ -44,6 +44,29 @@ function blankTopic(categories) {
   }
 }
 
+function filledNotes(value) {
+  return (Array.isArray(value) ? value : []).map(clean).filter(Boolean)
+}
+
+function paddedNotes(value) {
+  const notes = filledNotes(value)
+  if (notes.length >= 3) return notes
+  return [...notes, '', '', ''].slice(0, 3)
+}
+
+function recentTopicNotes(topics) {
+  const sorted = [...(topics || [])].sort((a, b) => {
+    const bTime = new Date(b?.created_at || 0).getTime() || 0
+    const aTime = new Date(a?.created_at || 0).getTime() || 0
+    return bTime - aTime
+  })
+  for (const topic of sorted) {
+    const notes = filledNotes(topic?.experience_notes)
+    if (notes.length >= 3) return notes
+  }
+  return null
+}
+
 function nextRunLabel(settings, runs, topics) {
   if (!settings) return '—'
   if (!(topics || []).some((topic) => topic.status === 'queued')) return 'No queued topics'
@@ -105,6 +128,23 @@ export default function AutoBlog({ toast }) {
   const [coverUploadBusy, setCoverUploadBusy] = useState(false)
   const [coverPreview, setCoverPreview] = useState(null)
   const [editingNotes, setEditingNotes] = useState(null)
+  const [defaultNotes, setDefaultNotes] = useState([])
+  const [saveAsDefault, setSaveAsDefault] = useState(true)
+
+  const loadDefaultNotes = async () => {
+    const { data, error } = await supabase
+      .from('auto_blog_default_notes')
+      .select('experience_notes')
+      .eq('id', 1)
+      .maybeSingle()
+    if (error) {
+      // Table may not exist yet (supabase/default-notes.sql not run).
+      // Non-fatal: Add form falls back to the most recent topic's notes.
+      console.error('Failed to load default notes:', error.message)
+      return []
+    }
+    return filledNotes(data?.experience_notes)
+  }
 
   const load = useCallback(async () => {
     const [settingsRes, topicsRes, runsRes, categoriesRes] = await Promise.all([
@@ -130,6 +170,7 @@ export default function AutoBlog({ toast }) {
     } : null)
     setTopics(topicsRes.data || [])
     setRuns(runsRes.data || [])
+    setDefaultNotes(await loadDefaultNotes())
     if (Array.isArray(categoriesRes.data) && categoriesRes.data.length) {
       setCategories(categoriesRes.data)
     }
@@ -223,9 +264,14 @@ export default function AutoBlog({ toast }) {
   }
 
   const startNew = () => {
-    setForm(blankTopic(categories))
+    const fromDefault = filledNotes(defaultNotes)
+    const notes = fromDefault.length >= 3
+      ? fromDefault
+      : paddedNotes(recentTopicNotes(topics))
+    setForm({ ...blankTopic(categories), experience_notes: notes })
     setCoverPreview(null)
     setEditingNotes(true)
+    setSaveAsDefault(true)
     setRequeueAfterSave(false)
   }
 
@@ -251,6 +297,7 @@ export default function AutoBlog({ toast }) {
     })
     setCoverPreview(topic.cover_image_url || null)
     setEditingNotes(true)
+    setSaveAsDefault(true)
     setRequeueAfterSave(topic.status === 'done' || topic.status === 'failed')
   }
 
@@ -311,11 +358,31 @@ export default function AutoBlog({ toast }) {
       console.error('Failed to save experience notes:', notesError.message)
     }
 
+    let defaultSaveFailed = false
+    if (saveAsDefault) {
+      const { error: defaultError } = await supabase
+        .from('auto_blog_default_notes')
+        .upsert({
+          id: 1,
+          experience_notes: notes,
+        }, { onConflict: 'id' })
+      if (defaultError) {
+        defaultSaveFailed = true
+        console.error('Failed to save default notes:', defaultError.message)
+      } else {
+        setDefaultNotes(notes)
+      }
+    }
+
     setBusy('')
     const savedMsg = form.id
       ? (requeueAfterSave ? 'Topic save kar ke queue me daal diya.' : 'Topic updated')
       : 'Topic queue me add ho gaya'
-    toast(savedMsg)
+    if (defaultSaveFailed) {
+      toast('Topic save ho gaya, lekin default notes save nahi hue — pehle supabase/default-notes.sql run karo.', true)
+    } else {
+      toast(savedMsg)
+    }
     setForm(null)
     setCoverPreview(null)
     load()
@@ -617,6 +684,17 @@ export default function AutoBlog({ toast }) {
                   onClick={() => setForm({ ...form, experience_notes: [...form.experience_notes, ''] })}
                   disabled={form.experience_notes.length >= 5}
                 >+ Add note</button>
+              </div>
+              <div className="field">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={saveAsDefault}
+                    onChange={(event) => setSaveAsDefault(event.target.checked)}
+                  />
+                  <span>Ye notes default ke roop me save karo</span>
+                </label>
+                <span className="field-help">Checked rahega to Save par ye notes naye topics ke liye default ban jayenge.</span>
               </div>
             </>
           ) : (

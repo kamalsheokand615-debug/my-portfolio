@@ -224,6 +224,8 @@ export default function AutoBlog({ toast }) {
 
   const startNew = () => {
     setForm(blankTopic(categories))
+    setCoverPreview(null)
+    setEditingNotes(true)
     setRequeueAfterSave(false)
   }
 
@@ -585,42 +587,6 @@ export default function AutoBlog({ toast }) {
             </div>
           </div>
 
-          <div className="field">
-            <label>Cover image</label>
-            <div className="imgfield">
-              {coverPreview && (
-                <div className="cover-preview">
-                  <img src={coverPreview} alt="Cover preview" />
-                  <button type="button" className="btn ghost sm" onClick={removeCover}>Remove</button>
-                </div>
-              )}
-              <input
-                placeholder="Image URL ya upload karo"
-                value={form.cover_image_url || ''}
-                onChange={(event) => handleCoverUrlChange(event.target.value)}
-              />
-              <label className="btn ghost">
-                {coverUploadBusy ? 'Uploading…' : 'Upload'}
-                <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleCoverUpload} disabled={coverUploadBusy} />
-              </label>
-              <span className="field-help">JPG, PNG, WebP — max 2MB. Khaali chhodne par default cover use hoga.</span>
-            </div>
-          </div>
-
-          {form.id && (form.status === 'done' || form.status === 'failed') && (
-            <div className="field">
-              <label className="btn ghost" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={requeueAfterSave}
-                  onChange={(event) => setRequeueAfterSave(event.target.checked)}
-                />
-                <span>Save ke baad topic ko phir se queue me daalo (Requeue)</span>
-              </label>
-              <span className="field-help">Done ya Failed topic ko dobara process karne ke liye status 'queued' kar doonga.</span>
-            </div>
-          )}
-
           {editingNotes ? (
             <>
               <div className="field">
@@ -652,12 +618,6 @@ export default function AutoBlog({ toast }) {
                   disabled={form.experience_notes.length >= 5}
                 >+ Add note</button>
               </div>
-              <div className="actions">
-                <button type="button" className="btn" onClick={saveTopic} disabled={!!busy}>
-                  {busy === 'topic' ? 'Saving…' : form.id ? 'Save topic' : 'Add to queue'}
-                </button>
-                <button type="button" className="btn ghost" onClick={() => { setForm(null); setCoverPreview(null); setEditingNotes(false) }}>Cancel</button>
-              </div>
             </>
           ) : (
             <>
@@ -673,14 +633,51 @@ export default function AutoBlog({ toast }) {
                 </ul>
                 <p className="field-help">Ye notes is topic ke saath permanently save hain.</p>
               </div>
-              <div className="actions">
-                <button type="button" className="btn" onClick={saveTopic} disabled={!!busy}>
-                  {busy === 'topic' ? 'Saving…' : form.id ? 'Save topic' : 'Add to queue'}
-                </button>
-                <button type="button" className="btn ghost" onClick={() => { setForm(null); setCoverPreview(null); setEditingNotes(false) }}>Cancel</button>
-              </div>
             </>
           )}
+
+          <div className="field">
+            <label>Cover image (optional)</label>
+            <div className="imgfield">
+              {coverPreview && (
+                <div className="cover-preview">
+                  <img src={coverPreview} alt="Cover preview" />
+                  <button type="button" className="btn ghost sm" onClick={removeCover}>Remove</button>
+                </div>
+              )}
+              <input
+                placeholder="Image URL ya upload karo"
+                value={form.cover_image_url || ''}
+                onChange={(event) => handleCoverUrlChange(event.target.value)}
+              />
+              <label className="btn ghost">
+                {coverUploadBusy ? 'Uploading…' : coverPreview ? 'Replace image' : 'Upload image'}
+                <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleCoverUpload} disabled={coverUploadBusy} />
+              </label>
+              <span className="field-help">JPG, PNG, WebP — max 2MB. Khaali chhodne par default cover use hoga.</span>
+            </div>
+          </div>
+
+          {form.id && (form.status === 'done' || form.status === 'failed') && (
+            <div className="field">
+              <label className="btn ghost" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  checked={requeueAfterSave}
+                  onChange={(event) => setRequeueAfterSave(event.target.checked)}
+                />
+                <span>Save ke baad topic ko phir se queue me daalo (Requeue)</span>
+              </label>
+              <span className="field-help">Done ya Failed topic ko dobara process karne ke liye status 'queued' kar doonga.</span>
+            </div>
+          )}
+
+          <div className="actions">
+            <button type="button" className="btn" onClick={saveTopic} disabled={!!busy}>
+              {busy === 'topic' ? 'Saving…' : form.id ? 'Save topic' : 'Add to queue'}
+            </button>
+            <button type="button" className="btn ghost" onClick={() => { setForm(null); setCoverPreview(null); setEditingNotes(false) }}>Cancel</button>
+          </div>
         </div>
       )}
 

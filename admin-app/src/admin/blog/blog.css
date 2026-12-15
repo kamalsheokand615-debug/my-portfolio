@@ -175,6 +175,7 @@ code{background:#eef2f2;padding:1px 5px;border-radius:5px;font-size:.92em}
 .cover-preview{position:relative;display:inline-block;max-width:200px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#eef2f2;margin-bottom:8px}
 .cover-preview img{width:100%;height:auto;display:block;aspect-ratio:1200/630;object-fit:cover}
 .cover-preview button{position:absolute;top:6px;right:6px;z-index:1}
+.auto-form .cover-preview{max-width:320px;width:100%}
 
 /* Saved experience notes card */
 .saved-notes{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fbfcfc;margin-bottom:12px}

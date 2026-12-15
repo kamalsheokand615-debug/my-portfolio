@@ -2,7 +2,8 @@
 -- Auto Blog Enhancements
 -- 1) blog-images storage bucket for topic cover images
 -- 2) auto_blog_notes table for persistent experience notes
--- 3) Update auto_blog_settings defaults (enabled=true, auto_publish=true)
+-- 3) blog_topics.cover_image_url for per-topic cover images
+-- 4) Update auto_blog_settings defaults (enabled=true, auto_publish=true)
 -- Run AFTER supabase/auto-blog-schema.sql
 -- ============================================================
 
@@ -58,7 +59,13 @@ create trigger auto_blog_notes_touch
   before update on public.auto_blog_notes
   for each row execute function public.auto_blog_touch_updated_at();
 
--- ---------- 3) Update auto_blog_settings defaults ----------
+-- ---------- 3) blog_topics.cover_image_url ----------
+-- Per-topic cover image saved from the Auto Blog form. Generated
+-- blog uses this, else settings cover, else /og-image.png.
+alter table public.blog_topics
+  add column if not exists cover_image_url text;
+
+-- ---------- 4) Update auto_blog_settings defaults ----------
 -- Update existing row to have enabled=true, auto_publish=true
 update public.auto_blog_settings
 set enabled = true,

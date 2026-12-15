@@ -66,6 +66,7 @@ create table if not exists public.blog_topics (
   target_reader text not null default '',
   language text not null default 'Hinglish',
   category text not null default '',
+  cover_image_url text,
   status text not null default 'queued',
   error_message text,
   blog_id uuid references public.blogs(id) on delete set null,

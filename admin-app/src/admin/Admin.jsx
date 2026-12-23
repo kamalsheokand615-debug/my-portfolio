@@ -6,6 +6,7 @@ import {
 } from '../lib/supabase'
 import Blogs from './blog/Blogs'
 import AutoBlog from './blog/AutoBlog'
+import BloggerAgent from './blog/BloggerAgent'
 import './admin.css'
 import './blog/blog.css'
 
@@ -69,7 +70,7 @@ const SETTINGS_FIELDS = [
 const NAV = [
   ['dashboard', 'Dashboard'], ['settings', 'Hero & About'],
   ...Object.entries(SECTIONS).map(([k, v]) => [k, v.label]),
-  ['blogs', 'Blog Agent'], ['autoblog', 'Auto Blog'], ['messages', 'Messages'], ['media', 'Media Library'],
+  ['blogs', 'Blog Agent'], ['blogger', 'Blogger Agent'], ['autoblog', 'Auto Blog'], ['messages', 'Messages'], ['media', 'Media Library'],
 ]
 
 // ---- Chhote helpers ----
@@ -457,8 +458,9 @@ export default function Admin() {
   let body
   if (page === 'dashboard') body = <Dashboard go={go} />
   else if (page === 'settings') body = <Settings toast={toast} />
-  else if (page === 'blogs') body = <Blogs toast={toast} />
-  else if (page === 'autoblog') body = <AutoBlog toast={toast} />
+else if (page === 'blogs') body = <Blogs toast={toast} />
+else if (page === 'blogger') body = <BloggerAgent toast={toast} />
+else if (page === 'autoblog') body = <AutoBlog toast={toast} />
   else if (page === 'messages') body = <Messages toast={toast} />
   else if (page === 'media') body = <Media toast={toast} />
   else body = <Crud key={page} cfg={SECTIONS[page]} toast={toast} />
@@ -477,7 +479,7 @@ export default function Admin() {
           <button className="burger" onClick={() => setOpen(true)} aria-label="Menu" aria-controls="admin-nav" aria-expanded={open}>☰</button>
           <h2>{label}</h2>
         </header>
-        <section className={page === 'blogs' || page === 'autoblog' ? 'wide' : ''}>{body}</section>
+        <section className={page === 'blogs' || page === 'autoblog' || page === 'blogger' ? 'wide' : ''}>{body}</section>
       </main>
       {toastObj && <div className={'toast' + (toastObj.bad ? ' bad' : '')} role="status" aria-live="polite">{toastObj.msg}</div>}
     </div>

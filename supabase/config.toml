@@ -10,3 +10,8 @@ verify_jwt = true
 # The gateway JWT check must be off so pg_net cron calls can reach it.
 [functions.auto-blog]
 verify_jwt = false
+
+# blogger-agent checks its own auth: admin JWT or the x-cron-secret header.
+# The gateway JWT check must be off so pg_net cron calls can reach it.
+[functions.blogger-agent]
+verify_jwt = false

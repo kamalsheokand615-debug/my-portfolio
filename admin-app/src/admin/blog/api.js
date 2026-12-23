@@ -116,6 +116,10 @@ export async function callAutoBlog(payload = { trigger: 'manual' }) {
   return callEdgeFunction('auto-blog', payload)
 }
 
+export async function callBloggerAgent(payload = { trigger: 'manual' }) {
+  return callEdgeFunction('blogger-agent', payload)
+}
+
 export function agentErrorHelp(error) {
   const message = typeof error === 'string' ? error : error?.message || ''
   const code = typeof error === 'string' ? '' : error?.code || ''

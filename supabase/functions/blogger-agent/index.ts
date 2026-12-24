@@ -85,6 +85,15 @@ function wordCount(html: string): number {
   return text.split(' ').filter(Boolean).length
 }
 
+function isValidImageUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
 let serviceClient: SupabaseClient | null = null
 function db(): SupabaseClient {
   if (!serviceClient) {
@@ -308,7 +317,7 @@ Deno.serve(async (req) => {
 
   const startedAt = new Date()
   let trigger: 'cron' | 'admin' = 'admin'
-  let topic: { id: string; topic: string; status: string } | null = null
+  let topic: { id: string; topic: string; status: string; cover_image_url: string | null } | null = null
 
   try {
     if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
@@ -329,17 +338,19 @@ Deno.serve(async (req) => {
     const autoRun = s.auto_run !== false
     const autoPublish = s.auto_publish !== false
     const draftMode = s.draft_mode === true
+    const addCoverImage = s.add_cover_image !== false
+    const defaultCoverImage = clean(s.default_cover_image_url, 500)
 
     if (trigger === 'cron' && !autoRun) {
       return jsonResponse(req, { ok: true, result: 'skipped', reason: 'disabled', message: 'Blogger Agent OFF hai.' })
     }
 
     // Claim a pending topic; if none, auto-generate ideas (cron or admin) and retry
-    async function claimOne(): Promise<{ id: string; topic: string } | null> {
+    async function claimOne(): Promise<{ id: string; topic: string; cover_image_url: string | null } | null> {
       const { data, error } = await db().rpc('claim_next_blogger_topic')
       if (error) throw new AppError(500, 'CLAIM_FAILED', `Topic claim nahi hua: ${error.message}`)
-      const row = data as { id?: string | null; topic?: string | null } | null
-      return row && row.id ? { id: String(row.id), topic: String(row.topic || '') } : null
+      const row = data as { id?: string | null; topic?: string | null; cover_image_url?: string | null } | null
+      return row && row.id ? { id: String(row.id), topic: String(row.topic || ''), cover_image_url: row.cover_image_url || null } : null
     }
 
     let claimed = await claimOne()
@@ -368,7 +379,7 @@ Deno.serve(async (req) => {
     // Process up to postsPerRun topics sequentially
     const results: { topic: string; status: string; title?: string; url?: string; error?: string }[] = []
     let processed = 0
-    let currentTopic: { id: string; topic: string } | null = topic
+    let currentTopic: { id: string; topic: string; cover_image_url: string | null } | null = topic
 
     while (currentTopic && processed < postsPerRun) {
       processed += 1
@@ -376,6 +387,7 @@ Deno.serve(async (req) => {
       const topicText = currentTopic.topic
       let postResult: { title: string; html: string; labels: string[]; description: string } | null = null
       let lastError: unknown = null
+      let coverImageUrl: string | null = null
 
       for (let attempt = 1; attempt <= 2; attempt += 1) {
         try {
@@ -397,6 +409,7 @@ Deno.serve(async (req) => {
           html: '',
           labels: [],
           description: '',
+          cover_image_url: '',
           status: 'failed',
           error_message: clean(message, 2000),
         })
@@ -405,6 +418,18 @@ Deno.serve(async (req) => {
         const next = await claimOne()
         currentTopic = next
         continue
+      }
+
+      // Cover image: topic ki image, phir default image. Koi na ho to bina image ke.
+      if (addCoverImage) {
+        const topicCover = clean(currentTopic.cover_image_url, 500)
+        const candidate = topicCover || defaultCoverImage
+        if (isValidImageUrl(candidate)) {
+          coverImageUrl = candidate
+        }
+      }
+      if (coverImageUrl) {
+        postResult.html = `<img src="${coverImageUrl}" alt="${clean(postResult.title, 200)}" style="width:100%;height:auto">` + postResult.html
       }
 
       // Blogger publish
@@ -429,6 +454,7 @@ Deno.serve(async (req) => {
           html: postResult.html,
           labels: postResult.labels,
           description: postResult.description,
+          cover_image_url: coverImageUrl || '',
           status: 'failed',
           error_message: clean(publishError, 2000),
         })
@@ -441,6 +467,7 @@ Deno.serve(async (req) => {
           html: postResult.html,
           labels: postResult.labels,
           description: postResult.description,
+          cover_image_url: coverImageUrl || '',
           blogger_post_id: bloggerId,
           blogger_url: bloggerUrl,
           status: isDraft ? 'draft' : 'live',
@@ -473,6 +500,7 @@ Deno.serve(async (req) => {
           html: '',
           labels: [],
           description: '',
+          cover_image_url: '',
           status: 'failed',
           error_message: clean(message, 2000),
         })

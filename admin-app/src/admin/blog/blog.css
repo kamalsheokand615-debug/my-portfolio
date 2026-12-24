@@ -187,3 +187,12 @@ code{background:#eef2f2;padding:1px 5px;border-radius:5px;font-size:.92em}
 @media(max-width:700px){
   .auto-toggles{grid-template-columns:1fr}
 }
+
+/* Blogger Agent cover image */
+.queue-cover-thumb{width:72px;height:40px;flex:none;object-fit:cover;border-radius:6px;border:1px solid var(--line);background:#eef2f2}
+.queue-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;padding-top:8px;margin-top:2px;border-top:1px dashed var(--line)}
+.queue-edit input[type=text]{min-width:0}
+.topic-cover-bar{align-items:center}
+@media(max-width:700px){
+  .queue-edit{width:100%}
+}

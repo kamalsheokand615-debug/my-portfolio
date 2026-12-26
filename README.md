@@ -44,9 +44,10 @@ The live Vercel project is deployed from the **repository root** as a static sit
 2. Run `supabase-setup.sql` from this folder. It grants read access, fixes RLS policies, creates the `media` bucket and seeds the site settings row.
 3. Run `supabase/blog-schema.sql` next. It adds the blog agent columns, the `categories` table, unique slug/keyword indexes, the publish/slug-lock/reading-time triggers, RLS and `publish_scheduled_blogs()`.
 4. Run `supabase/auto-blog-schema.sql`. It adds the topic queue, auto-blog settings, run log, `needs_review` columns on `blogs`, the atomic claim/cron functions and the admin-only RLS. It also schedules the weekly job **if** `pg_cron` is enabled.
-5. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
-6. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel. Alternatively, when `certifications` is empty, open **Admin → Certifications** and click **Add 3 fallback certificates**.
-7. Sign in at `/admin/` and open **Blog Agent** (manual editor) or **Auto Blog** (queue + scheduler).
+5. Run `supabase/blogger-schema.sql` for the separate Blogger Agent (blogger.com) pipeline, then `supabase/blogger-image-migration.sql` for its cover images and `blogger-images` storage bucket. Both are safe to re-run.
+6. Authentication → Users → Add user with email `kamalsheokand615@gmail.com` and a password. Confirm the email (or disable confirmation for dev).
+7. Optional: run `supabase/certifications-seed.sql` to move the three hardcoded certificates into Supabase so they can be edited from the admin panel. Alternatively, when `certifications` is empty, open **Admin → Certifications** and click **Add 3 fallback certificates**.
+8. Sign in at `/admin/` and open **Blog Agent** (manual editor) or **Auto Blog** (queue + scheduler) / **Blogger Agent** (blogger.com queue + cron).
 
 Verify the whole setup from the repo root (uses the public anon key from `admin-app/.env`):
 
@@ -54,7 +55,7 @@ Verify the whole setup from the repo root (uses the public anon key from `admin-
 node scripts/check-setup.js
 ```
 
-It checks the required tables/columns, the `media` bucket, the seeded settings row, certifications and the deployed `blog-agent` / `auto-blog` Edge Functions, and prints the exact next step for anything missing.
+It checks the required tables/columns, the `media` and `blogger-images` buckets, the seeded settings row, certifications, and the deployed `blog-agent` / `auto-blog` / `blogger-agent` Edge Functions, and prints the exact next step for anything missing.
 
 Do **not** re-run the kit's `supabase/schema.sql`; the tables are already there.
 
@@ -160,6 +161,58 @@ Saving the settings in **Admin → Auto Blog** re-runs that function automatical
 
 If `Run now` says the tables are missing, run `supabase/auto-blog-schema.sql`. If it says `SERVICE_ROLE_KEY` is missing, redeploy the function (Supabase injects it automatically). After editing the admin UI, rebuild with `cd admin-app && npm run build:admin`.
 
+## Blogger Agent (blogger.com)
+
+### Setup
+
+1. Supabase SQL Editor mein `supabase/blogger-schema.sql` run karo (is se `blogger_settings`, `blogger_topics`, `blogger_posts`, `blogger_config` aur `claim_next_blogger_topic` / `run_blogger_cron` / `reschedule_blogger_cron` ban jate hain).
+2. Image cover feature ke liye `supabase/blogger-image-migration.sql` run karo (is se public `blogger-images` storage bucket, `blogger_topics.cover_image_url`, `blogger_settings.default_cover_image_url` + `add_cover_image`, aur `blogger_posts.cover_image_url` add hote hain). Dono files idempotent hain — dobara chalane se kuch toot nahi.
+3. Admin panel mein sign in karke **Blogger Agent** open karke niche, language, experience notes aur schedule set karke **Save settings** dabao. Settings save karte hi `reschedule_blogger_cron()` cron job ko dobara schedule karta hai (agar `pg_cron` enabled ho).
+4. Pehli baar **▶ Post now (test)** se ek post publish karke check karo. Agar table/functions missing hain to message mein exact next step aata hai.
+
+> Note: Blogger Agent auto-run aur auto-publish hamesha ON hote hain (UI mein toggle disabled/description se). Draft mode chuno to posts Blogger ke drafts mein jayenge, live nahi. `blogger-agent` function `verify_jwt = false` ke saath deploy hota hai kyunki pg_net cron call JWT bina maangta hai; function khud admin JWT ya `x-cron-secret` check karta hai.
+
+Admin **Blogger Agent** page alag hai — ye `blog-agent` / Auto Blog se independent hai kyunki iska destination `blogger.com` hai, iske liye alag Supabase tables (`blogger_settings`, `blogger_topics`, `blogger_posts`, `blogger_config`) aur alag Edge Function (`supabase/functions/blogger-agent/`) use hota hai. AI ko Groq (`openai/gpt-oss-120b`) ke saath seedha call kiya jata hai; `GROQ_API_KEY` sirf Edge Function secrets mein rehta hai.
+
+- **Settings:** niche, language (English/Hindi/Hinglish), posts per run (1–5), schedule frequency (daily ya Mon/Wed/Fri), publish time (IST), draft mode, per-post cover image on/off, default cover image (URL ya upload), aur ek baar save hone ke baad re-use hone wale experience notes.
+- **Topics:** ek topic add karo (optional cover image URL ya upload). Queue mein pending/processing/done/failed status, error message, delete aur per-topic cover edit/remove milta hai. Duplicate topic lower-case/trim ke aadhar par unique index se roka jata hai.
+- **Run:** **▶ Post now (test)** function ko manual trigger karta hai. Koi pending topic nahi ho to function AI se naye topic ideas generate karke queue mein daal deta hai. Har topic ke liye content + SEO generate hota hai, cover image (topic ka, phir default) content ke aage lagta hai, phir Blogger API par publish/draft save hota hai.
+- **Cron:** `blogger_settings` update hone par `reschedule_blogger_cron()` schedule ko dobara set karta hai. Daily ya 3×/week (Mon/Wed/Fri) IST time par `run_blogger_cron()` → Edge Function call karta hai. `pg_cron` + `pg_net` enable hone zaruri hain.
+- **Images:** `blogger-images` bucket public read hai, write/delete sirf admin (`public.is_admin()`) ke liye. Jpg/png/webp, max 2 MB. Topic cover ya default cover post ke `<img>` mein aati hai; `add_cover_image = false` hone par koi image nahi lagti.
+- **Tracking:** har attempt `blogger_posts` mein saved hota hai (topic, title, html, labels, description, Blogger post id/URL, cover URL, draft/live/failed status). ye admin UI mein "Posted logs" mein dikhta hai.
+- **Auth:** function admin JWT (`public.is_admin()` + `ADMIN_EMAIL` secret) ya `x-cron-secret` (`blogger_config.cron_secret`) accept karta hai. Gateway JWT check off hai taaki pg_net cron call pahunch sake.
+
+### Deploy the Edge Function
+
+`scripts/deploy-blogger-agent.sh` token ko hidden input se leta hai, `supabase link` karta hai aur function deploy karta hai. Equivalent manual command:
+
+```bash
+supabase link --project-ref zmzaagojbcdzrpmakddf
+supabase secrets set GROQ_API_KEY=... BLOGGER_CLIENT_ID=... BLOGGER_CLIENT_SECRET=... BLOGGER_REFRESH_TOKEN=... BLOGGER_BLOG_ID=...
+supabase functions deploy blogger-agent
+```
+
+Function ke secrets Supabase by default inject karte hain (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`). Optional `ALLOWED_ORIGINS` secret se CORS lock karo (comma-separated), jaise `https://kamal-sheokand-92.vercel.app,http://localhost:5173,http://localhost:8000`.
+
+### Test
+
+1. Supabase mein `blogger-schema.sql` aur (images ke liye) `blogger-image-migration.sql` run karo.
+2. Function deploy karo aur secrets set karo.
+3. Admin → Blogger Agent: niche/notes/language set karke **Save settings**.
+4. Ek topic add karo, phir **▶ Post now (test)**. Topic `processing` se `done` jayega, `blogger_posts` mein row aayegi, aur Blogger dashboard/post link mein post dikhega.
+5. Schedule test ke liye `select public.reschedule_blogger_cron();` chalao (ya settings save karo); `pg_cron` list mein `blogger-agent` job dikhni chahiye.
+6. `node scripts/check-setup.js` se tables, `blogger-images` bucket, `blogger_config` aur Edge Function deploy status verify karo.
+
+### Troubleshooting
+
+- `blogger_settings missing` / table error: `supabase/blogger-schema.sql` run karo.
+- Image upload error ya bucket missing: `supabase/blogger-image-migration.sql` run karo.
+- `NOT_ADMIN`: admin email se sign in karo, ya `ADMIN_EMAIL` secret update karke function redeploy karo.
+- `MISSING_GROQ_KEY` / `GROQ_AUTH`: Groq key secret mein check karo.
+- Blogger OAuth error (`401`/invalid token): `BLOGGER_REFRESH_TOKEN`/Client ID/Secret dobara set karke redeploy karo.
+- `no-topics`: topic add karo ya ek run karo (function khud ideas generate karta hai).
+- Cron nahi chal raha: `pg_cron`/`pg_net` extensions enable karo, phir `select public.reschedule_blogger_cron();` chalao.
+
 ## Public blog routes
 
 The Vercel root project serves real server-rendered HTML, so blog text, titles, canonical tags and JSON-LD are in **View Page Source** (not injected by client-side JavaScript).
@@ -193,8 +246,12 @@ Each portfolio route keeps its own title, description, Open Graph and Twitter ta
 - `scripts/check-setup.js` — verifies the live Supabase tables, bucket and Edge Function
 - `supabase/blog-schema.sql` — blog tables, categories, RLS, triggers and scheduled publishing
 - `supabase/auto-blog-schema.sql` — topic queue, auto-blog settings/run log, admin RLS, claim + pg_cron/pg_net functions
+- `supabase/blogger-schema.sql` — separate Blogger Agent (blogger.com) settings/topic/posts tables, claim + cron functions and admin RLS
+- `supabase/blogger-image-migration.sql` — Blogger Agent `blogger-images` storage bucket and cover-image columns
 - `supabase/functions/blog-agent/` — Groq-powered AI Edge Function (outline, full draft, SEO, field regenerate, editorial check)
 - `supabase/functions/auto-blog/` — queue worker that reuses blog-agent actions and saves/publishes drafts on a schedule
+- `supabase/functions/blogger-agent/` — standalone Blogger Agent that writes posts to blogger.com on a schedule
+- `scripts/deploy-blogger-agent.sh` — deploy helper for the `blogger-agent` Edge Function (prompts for a Supabase token without echoing it)
 - `supabase/functions/generate-blog/` — legacy generic AI function (the admin now uses `blog-agent`)
 - `blog-placeholder.svg` — fallback cover image for broken links
 - `og-image.png`, `favicon.svg` — social share image and site icon (copied into both portfolio folders for standalone use)

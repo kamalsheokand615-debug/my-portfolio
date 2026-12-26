@@ -94,6 +94,33 @@ async function main() {
   const autoTableResults = await Promise.all(autoTables.map((name) => checkProtectedTable(name)))
   const autoTablesOk = autoTableResults.every(Boolean)
 
+  const bloggerTables = ['blogger_settings', 'blogger_topics', 'blogger_posts']
+  const bloggerTableResults = await Promise.all(bloggerTables.map((name) => checkProtectedTable(name)))
+  const bloggerTablesOk = bloggerTableResults.every(Boolean)
+
+  const bloggerConfig = await request('/rest/v1/blogger_config?select=id,function_url&limit=1')
+  if (bloggerConfig.status === 404) {
+    fail('table public.blogger_config (admin-only, cron config)', 'nahi mila — supabase/blogger-schema.sql run karo')
+  } else if (bloggerConfig.status === 200 && Array.isArray(bloggerConfig.body) && bloggerConfig.body.length) {
+    pass('table public.blogger_config (admin-only, cron config)', 'maujood hai')
+  } else if (bloggerConfig.status === 200) {
+    warn('table public.blogger_config (admin-only, cron config)', 'table maujood hai but anon ko row nahi dikhta (RLS/service-role only) — Dashboard se verify karo')
+  } else {
+    warn('table public.blogger_config (admin-only, cron config)', `REST se verify nahi ho saka (HTTP ${bloggerConfig.status})`)
+  }
+
+  const bloggerImageBucket = await request('/storage/v1/object/list/blogger-images', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefix: '', limit: 1 }),
+  })
+  if (bloggerImageBucket.status === 200) pass('storage bucket "blogger-images"', 'maujood hai')
+  else if (bloggerImageBucket.status === 404 || bloggerImageBucket.status === 403) {
+    warn('storage bucket "blogger-images"', 'nahi mila — supabase/blogger-image-migration.sql run karo')
+  } else {
+    warn('storage bucket "blogger-images"', `REST se verify nahi ho saka (HTTP ${bloggerImageBucket.status})`)
+  }
+
   if (tablesOk.blogs) {
     const result = await request('/rest/v1/blogs?select=id,auto_generated,needs_review,review_notes&limit=1')
     if (result.status === 200) pass('blogs auto/review columns', 'maujood hain')
@@ -164,8 +191,27 @@ async function main() {
     pass('Edge Function auto-blog', `deployed (HTTP ${autoFn.status})`)
   }
 
+  const bloggerFn = await request('/functions/v1/blogger-agent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  })
+  if (bloggerFn.status === 404) {
+    fail('Edge Function blogger-agent', 'deploy nahi hai — `bash scripts/deploy-blogger-agent.sh` chalao')
+  } else if (bloggerFn.status === 401 || bloggerFn.status === 403) {
+    pass('Edge Function blogger-agent', 'deployed (admin + JWT auth laga hai)')
+  } else if (bloggerFn.status === 500 && bloggerFn.body?.code === 'MISSING_SUPABASE_ENV') {
+    fail('Edge Function blogger-agent', 'deployed lekin SUPABASE_SERVICE_ROLE_KEY Edge Function secrets mein missing hai')
+  } else {
+    pass('Edge Function blogger-agent', `deployed (HTTP ${bloggerFn.status})`)
+  }
+
   if (autoTablesOk && autoFn.status !== 404) {
     pass('Auto Blog setup', 'queue, settings, run log aur function taiyaar hain')
+  }
+
+  if (bloggerTablesOk && bloggerFn.status !== 404) {
+    pass('Blogger Agent setup', 'tables, bucket aur function taiyaar hain')
   }
 
   for (const result of results) {
@@ -178,7 +224,7 @@ async function main() {
   const warned = results.filter((result) => result.state === 'warn').length
   console.log(`\n${results.length - failed - warned} theek, ${failed} fail, ${warned} dhyan dein${warned === 1 ? '' : ''}`)
   if (failed) {
-    console.log('Agla kadam: Supabase SQL Editor mein supabase-setup.sql, supabase/blog-schema.sql aur supabase/auto-blog-schema.sql run karo.')
+    console.log('Agla kadam: Supabase SQL Editor mein supabase-setup.sql, supabase/blog-schema.sql, supabase/auto-blog-schema.sql aur supabase/blogger-schema.sql run karo.')
     process.exitCode = 1
   }
 }

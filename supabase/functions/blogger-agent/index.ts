@@ -19,7 +19,6 @@ const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '
 const GROQ_API_KEY = Deno.env.get('GROQ_API_KEY') || ''
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 const GROQ_MODEL = 'openai/gpt-oss-120b'
-const ADMIN_EMAIL = (Deno.env.get('ADMIN_EMAIL') || 'kamalsheokand615@gmail.com').toLowerCase()
 const BLOGGER_CLIENT_ID = Deno.env.get('BLOGGER_CLIENT_ID') || ''
 const BLOGGER_CLIENT_SECRET = Deno.env.get('BLOGGER_CLIENT_SECRET') || ''
 const BLOGGER_REFRESH_TOKEN = Deno.env.get('BLOGGER_REFRESH_TOKEN') || ''
@@ -117,6 +116,19 @@ async function getCronSecret(): Promise<string> {
   return clean((data as Record<string, unknown> | null)?.cron_secret, 200)
 }
 
+function missingBloggerSecret(): string | null {
+  if (!BLOGGER_CLIENT_ID) return 'BLOGGER_CLIENT_ID'
+  if (!BLOGGER_CLIENT_SECRET) return 'BLOGGER_CLIENT_SECRET'
+  if (!BLOGGER_REFRESH_TOKEN) return 'BLOGGER_REFRESH_TOKEN'
+  if (!BLOGGER_BLOG_ID) return 'BLOGGER_BLOG_ID'
+  return null
+}
+
+function assertBloggerSecrets(): void {
+  const missing = missingBloggerSecret()
+  if (missing) throw new AppError(500, 'BLOGGER_SECRET_MISSING', `Blogger secret missing: ${missing}`)
+}
+
 async function authorize(req: Request): Promise<'cron' | 'admin'> {
   const secret = req.headers.get('x-cron-secret') || ''
   if (secret) {
@@ -128,17 +140,16 @@ async function authorize(req: Request): Promise<'cron' | 'admin'> {
   }
   const authHeader = req.headers.get('Authorization') || ''
   const token = authHeader.replace(/^Bearer\s+/i, '').trim()
-  if (!token) throw new AppError(401, 'NOT_SIGNED_IN', 'Pehle admin account se sign in karo.')
+  if (!token) throw new AppError(401, 'INVALID_SESSION', 'invalid or expired session')
   const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
     global: { headers: { Authorization: authHeader } },
   })
   const { data, error } = await client.auth.getUser(token)
-  const user = data?.user
-  if (error || !user) throw new AppError(401, 'NOT_SIGNED_IN', 'Session expire ho gaya. Dobara sign in karo.')
-  if ((user.email || '').toLowerCase() !== ADMIN_EMAIL) {
-    throw new AppError(403, 'NOT_ADMIN', 'Sirf admin account ye action kar sakta hai.')
-  }
+  if (error || !data?.user) throw new AppError(401, 'INVALID_SESSION', 'invalid or expired session')
+  const { data: admin, error: adminError } = await client.rpc('is_admin')
+  if (adminError) throw new AppError(500, 'ADMIN_CHECK_FAILED', `Admin check fail: ${adminError.message}`)
+  if (admin !== true) throw new AppError(403, 'NOT_ADMIN', 'not admin')
   return 'admin'
 }
 
@@ -265,9 +276,7 @@ Write the full SEO blog post now. Return JSON only.`
 }
 
 async function refreshBloggerAccessToken(): Promise<string> {
-  if (!BLOGGER_CLIENT_ID || !BLOGGER_CLIENT_SECRET || !BLOGGER_REFRESH_TOKEN) {
-    throw new AppError(500, 'MISSING_BLOGGER_SECRETS', 'BLOGGER_CLIENT_ID / BLOGGER_CLIENT_SECRET / BLOGGER_REFRESH_TOKEN secrets set nahi hain.')
-  }
+  assertBloggerSecrets()
   const body = new URLSearchParams({
     client_id: BLOGGER_CLIENT_ID,
     client_secret: BLOGGER_CLIENT_SECRET,
@@ -281,15 +290,15 @@ async function refreshBloggerAccessToken(): Promise<string> {
   })
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new AppError(502, 'BLOGGER_AUTH_FAILED', `Blogger token refresh fail: ${text.slice(0, 300)}`)
+    throw new AppError(502, 'BLOGGER_AUTH_FAILED', `Blogger auth failed: ${text.slice(0, 300)}`)
   }
   const data = await res.json()
-  if (!data?.access_token) throw new AppError(502, 'BLOGGER_AUTH_FAILED', 'Blogger access token nahi mila.')
+  if (!data?.access_token) throw new AppError(502, 'BLOGGER_AUTH_FAILED', 'Blogger auth failed: access token nahi mila.')
   return String(data.access_token)
 }
 
 async function postToBlogger(accessToken: string, title: string, html: string, labels: string[], isDraft: boolean): Promise<{ id: string; url: string }> {
-  if (!BLOGGER_BLOG_ID) throw new AppError(500, 'MISSING_BLOG_ID', 'BLOGGER_BLOG_ID secret set nahi hai.')
+  assertBloggerSecrets()
   const url = `https://www.googleapis.com/blogger/v3/blogs/${encodeURIComponent(BLOGGER_BLOG_ID)}/posts/?isDraft=${isDraft}`
   const res = await fetch(url, {
     method: 'POST',
@@ -298,6 +307,9 @@ async function postToBlogger(accessToken: string, title: string, html: string, l
   })
   if (!res.ok) {
     const text = await res.text().catch(() => '')
+    if (res.status === 401 || res.status === 403) {
+      throw new AppError(502, 'BLOGGER_AUTH_FAILED', `Blogger auth failed: post request ${res.status}`)
+    }
     throw new AppError(502, 'BLOGGER_POST_FAILED', `Blogger post fail (${res.status}): ${text.slice(0, 500)}`)
   }
   const data = await res.json()

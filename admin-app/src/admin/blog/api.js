@@ -116,8 +116,112 @@ export async function callAutoBlog(payload = { trigger: 'manual' }) {
   return callEdgeFunction('auto-blog', payload)
 }
 
+// Blogger Agent ka alag caller: har call se fresh token, 401 par ek baar
+// refreshSession + retry, aur exact server error (generic "session expired" nahi).
+async function readJson(response) {
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
+}
+
+async function sendBloggerAgent(url, anonKey, token, payload) {
+  return fetch(`${url.replace(/\/+$/, '')}/functions/v1/blogger-agent`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      apikey: anonKey,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+}
+
+async function getBloggerAccessToken(allowRefresh) {
+  const { data } = await supabase.auth.getSession()
+  let session = data.session
+  const expiresAt = session?.expires_at
+  const stale = !session?.access_token || (expiresAt && Date.now() >= (Number(expiresAt) - 60) * 1000)
+  if (stale && allowRefresh) {
+    const { data: refreshed, error } = await supabase.auth.refreshSession()
+    if (!error && refreshed.session) session = refreshed.session
+  }
+  return session?.access_token || null
+}
+
+async function refreshBloggerSession() {
+  const { data, error } = await supabase.auth.refreshSession()
+  if (error) return null
+  return data.session || null
+}
+
 export async function callBloggerAgent(payload = { trigger: 'manual' }) {
-  return callEdgeFunction('blogger-agent', payload)
+  const url = import.meta.env.VITE_SUPABASE_URL
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+  if (!url || !anonKey) {
+    throw new AgentError(
+      'Supabase settings (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY) Vercel mein set nahi hain.',
+      'MISSING_SUPABASE_ENV',
+      0,
+    )
+  }
+
+  let token = await getBloggerAccessToken(true)
+  if (!token) {
+    throw new AgentError('Dobara login karo.', 'TOKEN_MISSING', 401)
+  }
+
+  let response
+  try {
+    response = await sendBloggerAgent(url, anonKey, token, payload)
+  } catch {
+    throw new AgentError(
+      'Network error: Edge Function tak pahuch nahi hua. Internet connection check karke Retry dabao.',
+      'NETWORK_ERROR',
+      0,
+    )
+  }
+
+  let body = await readJson(response)
+
+  if (response.status === 401) {
+    const refreshed = await refreshBloggerSession()
+    if (refreshed?.access_token) {
+      try {
+        response = await sendBloggerAgent(url, anonKey, refreshed.access_token, payload)
+        body = await readJson(response)
+      } catch {
+        throw new AgentError(
+          'Network error: Edge Function tak pahuch nahi hua. Internet connection check karke Retry dabao.',
+          'NETWORK_ERROR',
+          0,
+        )
+      }
+    }
+  }
+
+  if (!response.ok) {
+    const code = body?.code || ''
+    if (response.status === 401) {
+      const detail = body?.error
+      throw new AgentError(
+        detail ? `${detail} Dobara login karo.` : 'Dobara login karo.',
+        code || 'NOT_SIGNED_IN',
+        401,
+      )
+    }
+    throw new AgentError(
+      body?.error || `Edge Function error (HTTP ${response.status})`,
+      code || (response.status === 403 ? 'NOT_ADMIN' : 'FUNCTION_ERROR'),
+      response.status,
+    )
+  }
+
+  if (body?.error) throw new AgentError(body.error, body.code || '', 0)
+  if (!body) throw new AgentError('blogger-agent se khaali response aaya. Dobara try karo.', 'EMPTY_RESPONSE', 0)
+  return body
 }
 
 export function agentErrorHelp(error) {
